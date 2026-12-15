@@ -1,0 +1,1298 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Tisza-Trade Rendelés</title><meta name="claude:search" content="Kattintható prototípus egy tabletes rendelésfelvételi alkalmazáshoz, mintaadatokkal. A képviselő vevőt választ, cikkeket és csomagokat vesz fel, lezárja és elküldi a rendelést; offline is működik. Mellette egy csak olvasható státuszoldal mutatja az adatcserét és a képviselők szinkronját. Rendelőfelület, B2B webshop-szerű tabletes alkalmazás.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: egy képernyős tabletalkalmazás – demósáv, fejléc, kétpaneles rendelésrögzítés; státuszriport: egyoszlopos, csak olvasható */
+:root{
+  --bg:#EEF1F5; --surface:#FFFFFF; --surface-2:#F6F8FB; --line:#DCE2EA; --line-strong:#C3CCD8;
+  --fg:#172033; --fg-2:#566176; --brand:#1D4E9E; --brand-ink:#1D4E9E; --on-brand:#FFFFFF; --brand-soft:#E3ECFA;
+  --accent:#C8211A; --on-accent:#FFFFFF;
+  --ok-bg:#E4F3E8; --ok-fg:#1C6332; --warn-bg:#FFF2D2; --warn-fg:#774C00; --bad-bg:#FDE9E7; --bad-fg:#B0261C;
+  --info-bg:#E3ECFA; --info-fg:#143A78; --mut-bg:#E9EDF2; --mut-fg:#3D4859;
+  --demo-bg:#1E2533; --demo-fg:#E6EAF1; --demo-line:#3A4457; --scrim:rgba(12,18,30,.55);
+  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F141C; --surface:#171E29; --surface-2:#1C2431; --line:#2A3444; --line-strong:#3A4659;
+  --fg:#E6EBF2; --fg-2:#A3AEC0; --brand:#24549F; --brand-ink:#8CB2F0; --brand-soft:#1A2A45;
+  --accent:#D63A32; --ok-bg:#15301E; --ok-fg:#86D9A0; --warn-bg:#382C0F; --warn-fg:#F0C46A; --bad-bg:#3A1714; --bad-fg:#F59A90;
+  --info-bg:#172741; --info-fg:#A3C2F2; --mut-bg:#232C3A; --mut-fg:#B7C1D0;
+  --demo-bg:#090C12; --demo-line:#283142; --scrim:rgba(0,0,0,.65); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F141C; --surface:#171E29; --surface-2:#1C2431; --line:#2A3444; --line-strong:#3A4659;
+  --fg:#E6EBF2; --fg-2:#A3AEC0; --brand:#24549F; --brand-ink:#8CB2F0; --brand-soft:#1A2A45;
+  --accent:#D63A32; --ok-bg:#15301E; --ok-fg:#86D9A0; --warn-bg:#382C0F; --warn-fg:#F0C46A; --bad-bg:#3A1714; --bad-fg:#F59A90;
+  --info-bg:#172741; --info-fg:#A3C2F2; --mut-bg:#232C3A; --mut-fg:#B7C1D0;
+  --demo-bg:#090C12; --demo-line:#283142; --scrim:rgba(0,0,0,.65); color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.4;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--demo-bg)}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--brand-ink) 55%,transparent);outline-offset:2px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#app{height:100%;display:flex;flex-direction:column;min-height:0}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column}
+svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* demósáv */
+.demo{background:var(--demo-bg);color:var(--demo-fg);border-bottom:1px solid var(--demo-line);font-size:13px}
+.demo-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-block:6px}
+.demo-tag{font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:11px;opacity:.8;margin-right:4px}
+.demo button,.demo select{height:34px;border-radius:8px;border:1px solid var(--demo-line);background:transparent;color:var(--demo-fg);padding:0 10px;display:inline-flex;align-items:center;gap:6px}
+.demo select{background:var(--demo-bg)}
+.demo .seg{display:inline-flex;border:1px solid var(--demo-line);border-radius:8px;overflow:hidden}
+.demo .seg button{border:0;border-radius:0}
+.demo .seg button[aria-pressed="true"]{background:var(--demo-fg);color:var(--demo-bg);font-weight:600}
+.demo .net-on{color:#86D9A0}.demo .net-off{color:#F0C46A}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+.demo .sp{flex:1}
+.demo .armed{border-color:#F59A90;color:#F59A90}
+
+/* általános elemek */
+.btn{height:48px;padding:0 18px;border-radius:var(--r);border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
+.btn.cta{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.danger{color:var(--bad-fg);border-color:color-mix(in srgb,var(--bad-fg) 45%,transparent)}
+.btn.sm{height:40px;padding:0 14px;font-size:14px}
+.btn:disabled{opacity:.55;cursor:default}
+.icon-btn{width:48px;height:48px;border-radius:var(--r);border:1px solid var(--line-strong);background:var(--surface);color:var(--brand-ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:500;white-space:nowrap}
+.chip.sq{border-radius:6px;padding:3px 8px;font-size:12px}
+.ok{background:var(--ok-bg);color:var(--ok-fg)}.warn{background:var(--warn-bg);color:var(--warn-fg)}.bad{background:var(--bad-bg);color:var(--bad-fg)}
+.info{background:var(--info-bg);color:var(--info-fg)}.mut{background:var(--mut-bg);color:var(--mut-fg)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.muted{color:var(--fg-2)}
+.small{font-size:13px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label,.lbl{font-size:13px;font-weight:500;color:var(--fg-2)}
+.input{height:48px;border:1px solid var(--line-strong);border-radius:var(--r);padding:0 14px;background:var(--surface);font-size:16px;width:100%}
+textarea.input{height:auto;padding:12px 14px;resize:vertical}
+.input.err{border-color:var(--bad-fg);border-width:2px}
+.errtxt{color:var(--bad-fg);font-size:14px;font-weight:500;display:flex;gap:8px;align-items:center}
+h1,h2,h3{margin:0;text-wrap:balance}
+.logo-pill{background:#FFFFFF;border-radius:8px;padding:4px 8px;display:flex;flex:none}
+.logo-pill img{display:block;height:40px;width:auto}
+
+/* bejelentkezés */
+.login{flex:1;display:flex;flex-wrap:wrap;min-height:0;overflow:auto}
+.login-brand{flex:1 1 360px;background:var(--brand);color:var(--on-brand);display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding-block:48px}
+.login-brand .logo-pill{align-self:flex-start;padding:14px 18px;border-radius:14px}
+.login-brand .logo-pill img{height:96px}
+.login-brand h1{font-size:38px;font-weight:600;line-height:1.15}
+.login-brand p{margin:8px 0 0;font-size:17px;opacity:.88;max-width:34ch}
+.site-pill{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);border-radius:999px;padding:8px 16px;font-weight:500}
+.login-form-wrap{flex:999 1 420px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding-block:40px;gap:28px}
+.login-form{width:min(440px,100%);display:flex;flex-direction:column;gap:18px}
+.login-form h2{font-size:28px;font-weight:600}
+.demo-users{display:flex;flex-wrap:wrap;gap:8px}
+.demo-users button{height:40px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);padding:0 14px;font-size:14px}
+.dev{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--fg-2)}
+.dev img{height:40px;width:auto;border-radius:4px;background:#fff}
+
+/* tablet fejléc */
+.tbar{background:var(--brand);color:var(--on-brand);flex:none}
+.tbar-in{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-block:10px}
+.tbar .ttl{display:flex;flex-direction:column;line-height:1.2;margin-right:4px}
+.tbar .ttl b{font-size:17px;font-weight:600}.tbar .ttl span{font-size:12px;opacity:.82}
+.nav{display:flex;gap:4px;background:rgba(255,255,255,.12);border-radius:10px;padding:4px}
+.nav button{height:40px;border:0;border-radius:8px;background:transparent;color:var(--on-brand);padding:0 14px;font-weight:500}
+.nav button[aria-current="page"]{background:#FFFFFF;color:#1D4E9E;font-weight:600}
+.tbar .sp{flex:1}
+.stat{display:inline-flex;align-items:center;gap:8px;border-radius:8px;padding:0 12px;height:40px;font-size:14px;font-weight:500;border:0}
+.stat.pend{background:#FFFFFF;color:#1D4E9E;font-weight:600}
+.stat.pend.zero{background:rgba(255,255,255,.14);color:var(--on-brand);font-weight:500}
+.stat.pend.alarm{background:var(--bad-bg);color:var(--bad-fg)}
+.syncbtn{width:44px;height:44px;border-radius:8px;border:1px solid rgba(255,255,255,.45);background:transparent;color:var(--on-brand);display:inline-flex;align-items:center;justify-content:center}
+.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.spin svg,.cline.flash{animation:none}}
+.who{display:flex;align-items:center;gap:8px;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
+.avatar{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.who button{height:40px;border:0;background:transparent;color:var(--on-brand);display:flex;align-items:center;gap:6px;padding:0 6px}
+.subbar{flex:none;font-size:13px;border-bottom:1px solid var(--line)}
+.subbar-in{display:flex;align-items:center;gap:8px;padding-block:7px}
+.subbar.on{background:var(--surface);color:var(--fg-2)}
+.subbar.off{background:var(--warn-bg);color:var(--warn-fg);font-size:14px}
+
+/* rendelés rögzítése */
+.body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding-block:12px}
+.otop{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.9fr) minmax(0,1.2fr);gap:12px;flex:none}
+.obox{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px 14px;display:flex;flex-direction:column;gap:2px;min-height:64px;justify-content:center;text-align:left}
+.obox.err{border:2px solid var(--bad-fg)}
+.obox .lbl{font-size:12px}
+.obox b{font-size:16px;font-weight:600}
+.obox input{border:0;background:transparent;padding:0;font-size:16px;height:28px;width:100%}
+button.obox{cursor:pointer;color:var(--fg)}
+.split{flex:1;min-height:0;display:flex;gap:12px}
+.pane{background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.pane.prod{flex:1.25}.pane.cart{flex:1}
+.pane-head{display:flex;flex-wrap:wrap;gap:10px;padding:12px;border-bottom:1px solid var(--line);align-items:center}
+.ptabs{display:flex;background:var(--mut-bg);border-radius:10px;padding:4px}
+.ptabs button{height:40px;border:0;border-radius:8px;background:transparent;padding:0 16px;font-weight:500;color:var(--fg-2)}
+.ptabs button[aria-pressed="true"]{background:var(--surface);color:var(--fg);font-weight:600}
+.catsel{height:48px;border:1px solid var(--line-strong);border-radius:var(--r);padding:0 10px;background:var(--surface);font-size:15px;max-width:100%}
+.search{flex:1;min-width:180px;display:flex;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:var(--r);padding:0 12px;background:var(--surface);color:var(--fg-2)}
+.search input{flex:1;border:0;height:46px;font-size:16px;background:transparent;color:var(--fg);min-width:0}
+.scroll{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto 96px 48px;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.prow .nm{font-size:16px;font-weight:500}
+.prow .pr{text-align:right;font-size:16px;font-weight:600}
+.empty{padding:28px 16px;text-align:center;color:var(--fg-2)}
+.cline{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.cline.pkg{background:var(--surface-2)}
+.cline-main{display:flex;align-items:center;gap:12px}
+.cline-main .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cline-main .nm b{font-weight:500;font-size:15px}
+.cline .tot{width:92px;text-align:right;font-weight:600;font-size:16px}
+.pricebtn{border:0;background:transparent;padding:0;color:var(--brand-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;font-size:13px;min-height:28px}
+.strike{text-decoration:line-through;color:var(--fg-2)}
+.stepper{display:flex;align-items:center;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);flex:none}
+.stepper button{width:44px;height:44px;border:0;background:transparent;font-size:22px;line-height:1;color:var(--fg)}
+.stepper span{width:38px;text-align:center;font-weight:600;font-size:16px}
+.stepper .qin{width:64px;height:44px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);text-align:center;font-weight:600;font-size:17px;background:transparent;color:var(--fg)}
+.stepper .qin:focus{outline:none;background:var(--brand-soft)}
+.wnbtn{max-width:100%;min-width:0}.wnbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wnbtn.has{border-color:var(--brand-ink);color:var(--brand-ink)}
+.wnote{white-space:pre-wrap;background:var(--surface-2);border-radius:10px;padding:10px 12px;font-size:14px;margin:0}
+.cnt{font-size:12px;color:var(--fg-2);text-align:right}
+.pkg-items{display:flex;flex-direction:column;gap:3px;margin-left:6px;padding-left:12px;border-left:2px solid var(--line-strong);font-size:13px;color:var(--fg-2)}
+.tag{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:var(--brand);color:var(--on-brand);border-radius:5px;padding:2px 6px}
+.cart-foot{border-top:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:10px;flex:none}
+.cart-foot .row{display:flex;justify-content:space-between;align-items:baseline}
+.cart-foot .big{font-size:26px;font-weight:600}
+.cline.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%{background:var(--brand-soft)}100%{background:transparent}}
+.cline.pkg.flash{animation-name:flashpkg}
+@keyframes flashpkg{0%{background:var(--brand-soft)}100%{background:var(--surface-2)}}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow.old{background:color-mix(in srgb,var(--bad-bg) 55%,transparent)}
+.sacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+details.prev{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+details.prev summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:12px 14px;min-height:56px}
+details.prev summary::-webkit-details-marker{display:none}
+details.prev[open] summary{background:var(--surface-2)}
+.prevlines{border:0;border-top:1px solid var(--line);border-radius:0}
+.rm{border:0;background:transparent;color:var(--fg-2);width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
+
+/* saját rendelések */
+.olist .orow{display:grid;grid-template-columns:150px minmax(0,1fr) 130px 120px 170px;gap:14px;align-items:center;padding:14px 18px;border:0;border-bottom:1px solid var(--line);width:100%;background:transparent;text-align:left;color:var(--fg)}
+.olist .ohead{padding:10px 18px;font-size:12px;font-weight:500;color:var(--fg-2)}
+.olist .orow:hover{background:var(--surface-2)}
+.olist div.orow{cursor:pointer}
+.ono{font-weight:600}
+.ono.local{font-style:italic;font-weight:500;color:var(--fg-2)}
+.flags{display:flex;flex-wrap:wrap;gap:4px}
+
+/* modális */
+.modal-back{position:fixed;inset:0;background:var(--scrim);z-index:50;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.modal{background:var(--surface);border-radius:16px;width:min(600px,100%);max-height:100%;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:18px}
+.modal h2{font-size:22px;font-weight:600}
+.modal .acts{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{height:44px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);padding:0 14px;font-size:15px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.kv div{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.kv span{font-size:12px;color:var(--fg-2)}.kv b{font-size:17px;font-weight:600}
+.pick{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:50vh;overflow-y:auto}
+.pick button{border:0;border-bottom:1px solid var(--line);background:var(--surface);padding:12px 14px;text-align:left;display:flex;flex-direction:column;gap:2px;min-height:56px;color:var(--fg)}
+.pick button:last-child{border-bottom:0}
+.pick button[aria-pressed="true"]{background:var(--brand-soft)}
+.mlines{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mlines div{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.mlines div:last-child{border-bottom:0}
+.hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.hist li{padding-left:12px;border-left:2px solid var(--line-strong);display:flex;flex-direction:column;gap:1px;font-size:14px}
+.hist li b{font-weight:600}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:70;background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:500;max-width:calc(100% - 32px);box-shadow:0 6px 24px rgba(0,0,0,.2)}
+
+/* státuszriport */
+.report{flex:1;min-height:0;overflow:auto}
+.report .amain{max-width:1280px;margin:0 auto}
+.rhead{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.rhead .logo-pill{border:1px solid var(--line)}.rhead .logo-pill img{height:48px}
+.rhead h1{font-size:26px;font-weight:600}
+.ro{display:inline-flex;align-items:center;gap:6px}
+.g-imp{grid-template-columns:150px 150px 160px 90px minmax(180px,1fr) 100px}
+.g-reps{grid-template-columns:minmax(170px,1fr) 150px 150px 200px 190px 150px}
+.tbl-imp .tbl-in{min-width:860px}.tbl-reps .tbl-in{min-width:1000px}
+.rsec{display:flex;flex-direction:column;gap:10px}
+.rsec>h2{font-size:18px;font-weight:600}
+.errlist{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.errlist li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+pre.txt{margin:0;max-height:60vh;overflow:auto;background:var(--surface-2,var(--surface));border:1px solid var(--line);border-radius:10px;padding:12px;font:12px/1.45 var(--mono);white-space:pre}
+.modal.wide{max-width:880px;width:calc(100vw - 32px)}
+.codehint{font-size:13px;color:var(--fg-2)}
+/* admin */
+.admin{flex:1;min-height:0;display:flex;flex-wrap:wrap;overflow:auto}
+.aside{flex:1 1 220px;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:20px 14px}
+.aside .brand{display:flex;flex-direction:column;gap:10px;padding:0 6px}
+.aside .brand .logo-pill{align-self:flex-start;border:1px solid var(--line)}
+.aside .brand .logo-pill img{height:58px}
+.anav{display:flex;flex-direction:column;gap:4px}
+.anav button{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:15px;color:var(--fg)}
+.anav button[aria-current="page"]{background:var(--brand-soft);color:var(--brand-ink);font-weight:600}
+.badge{background:var(--accent);color:var(--on-accent);border-radius:999px;font-size:12px;padding:1px 8px;font-weight:600}
+.amain{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px;padding-block:24px}
+.ahead{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.ahead h1{font-size:26px;font-weight:600;margin-right:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;text-align:left;color:var(--fg)}
+.kpi span{font-size:13px;color:var(--fg-2)}.kpi b{font-size:26px;font-weight:600}
+.kpi.hot{background:var(--warn-bg);border-color:transparent}.kpi.hot span,.kpi.hot b{color:var(--warn-fg)}
+.fchips{display:flex;flex-wrap:wrap;gap:8px}
+.fchips button{height:38px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);padding:0 14px;font-size:14px;color:var(--fg)}
+.fchips button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:600}
+.tbl{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+.tbl-in{min-width:980px}
+.tr{display:grid;gap:12px;align-items:center;padding:11px 18px;border-bottom:1px solid var(--line);font-size:14px}
+.tr.th{font-size:12px;font-weight:500;color:var(--fg-2);padding-block:10px}
+button.tr{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:var(--fg)}
+button.tr:hover{background:var(--surface-2)}
+button.tr[aria-pressed="true"]{background:var(--brand-soft)}
+.tr:last-child{border-bottom:0}
+.r{text-align:right}
+.g-orders{grid-template-columns:140px 110px 140px minmax(160px,1fr) 110px 110px 200px 150px}
+.g-users{grid-template-columns:minmax(160px,1fr) 120px 150px 130px 190px 90px}
+.g-log{grid-template-columns:120px minmax(220px,1fr) 110px 70px 220px 100px}
+.g-lines{grid-template-columns:minmax(180px,1fr) 60px 120px 120px 110px}
+.tbl-users .tbl-in{min-width:820px}
+.tbl-lines .tbl-in{min-width:640px}
+.two{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.two>.main{flex:3 1 560px;min-width:0}
+.two>.side{flex:1 1 300px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.panel h2{font-size:17px;font-weight:600}
+.note{display:flex;gap:12px;align-items:flex-start;border-radius:10px;padding:12px 14px;font-size:14px}
+.radio{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}
+.radio input{width:20px;height:20px}
+.mono{font-family:var(--mono);font-size:13px}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.sets .input{width:110px;height:42px}
+
+@media (max-width: 900px){
+  .screen.order{overflow:auto}
+  .screen.order .body{flex:none}
+  .split{flex-direction:column;flex:none}
+  .pane{overflow:visible}
+  .scroll{overflow:visible;flex:none}
+  .otop{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width: 1440px){.who span.nm{display:none}}
+@media (max-width: 1360px){.tbar .ttl{display:none}}
+@media (max-width: 760px){.srow{grid-template-columns:minmax(0,1fr) auto}.sacts{grid-column:1/-1;justify-content:flex-start}}
+@media (max-width: 640px){
+  .prow{grid-template-columns:minmax(0,1fr) 80px 48px}
+  .prow .stockc{grid-column:1;justify-self:start}
+  .olist .orow{grid-template-columns:minmax(0,1fr) auto}
+  .olist .orow .hide-s,.olist .ohead{display:none}
+  .who span.nm{display:none}
+  .tbar .ttl span{display:none}
+}
+</style>
+
+<div id="app"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(function(){
+'use strict';
+const LOGO_TT='data:image/png;base64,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';
+const LOGO_CANUP='data:image/jpeg;base64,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';
+const STORE_KEY='tt-proto-v1';
+
+/* ---------- segédek ---------- */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function rnd(x,d){d=d||0;const f=Math.pow(10,d);return Math.sign(x)*Math.round(Math.abs(x)*f+Number.EPSILON)/f}
+/* pénz: egész fillér (net, listNet, unitNet, purchase); áfa és kedvezmény századszázalékban (vat, bp) – D-0XX+67, ugyanaz, mint a tablet-db.js 1.2 */
+const grossOf=(netF,vatBp)=>Math.floor((netF*(10000+vatBp)+500000)/1000000);
+const netFromGross=(g,vatBp)=>{const d=10000+vatBp;return Math.floor((g*2000000+d)/(2*d))};
+const discountFloorF=(listF,bp)=>Math.ceil(listF*(10000-bp)/10000);
+const pctTxt=bp=>String(bp/100).replace('.',',');
+const huInt=new Intl.NumberFormat('hu-HU',{maximumFractionDigits:0});
+const huDec=new Intl.NumberFormat('hu-HU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const ft=n=>huInt.format(n)+' Ft';
+const ftNet=f=>huDec.format(f/100)+' Ft';
+const pad=n=>String(n).padStart(2,'0');
+const MIN=60000, DAY=86400000;
+function now(){return Date.now()+(S.offsetMs||0)}
+function dstr(ms){const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function hhmm(ms){const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())}
+const WD=['vasárnap','hétfő','kedd','szerda','csütörtök','péntek','szombat'];
+function fmtDate(s,wd){if(!s)return '';const [y,m,d]=s.split('-');const t=new Date(+y,+m-1,+d);return y+'. '+m+'. '+d+'.'+(wd?' ('+WD[t.getDay()]+')':'')}
+function rel(ms){
+  if(!ms)return '–';
+  const diff=Math.max(0,now()-ms), m=Math.floor(diff/MIN);
+  if(dstr(ms)===dstr(now())){ if(m<1)return 'most'; if(m<60)return m+' perce'; const h=Math.floor(m/60);return h+' óra '+(m%60)+' perce'}
+  if(dstr(ms)===dstr(now()-DAY))return 'tegnap '+hhmm(ms);
+  return fmtDate(dstr(ms))+' '+hhmm(ms);
+}
+function ago(ms){const m=Math.floor(Math.max(0,now()-ms)/MIN);if(m<1)return 'most';if(m<60)return m+' perce';const h=Math.floor(m/60);if(h<48)return h+' óra '+(m%60)+' perce';return Math.floor(h/24)+' napja'}
+const uid=()=>('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx').replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16)});
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+const I={
+  pin:'<svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  check:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/></svg>',
+  warn:'<svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17v.01"/></svg>',
+  alert:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5v.01"/></svg>',
+  up:'<svg class="i" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/></svg>',
+  sync:'<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>',
+  plus:'<svg class="i" viewBox="0 0 24 24" style="width:22px;height:22px"><path d="M12 5v14M5 12h14"/></svg>',
+  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  lock:'<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  x:'<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  out:'<svg class="i" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg>',
+  wifi:'<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>',
+  wifioff:'<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M8.5 15.5a5 5 0 0 1 5.5-1"/><path d="M5 12.5a10 10 0 0 1 4.5-2.6"/><path d="M14.5 10a10 10 0 0 1 4.5 2.5"/><circle cx="12" cy="19" r="1"/></svg>',
+  clock:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  db:'<svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>',
+  edit:'<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  reset:'<svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></svg>'
+};
+
+I.gear='<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+/* ---------- mintaadatok ---------- */
+/* Cikktörzs kategóriánként: "név|bruttó ár|egység|ÁFA" (egység alapból db, ÁFA a kategóriáé) */
+const CATALOG=[
+ ['Alapélelmiszer',27,[
+  'Napraforgó-étolaj 1 l|899','Napraforgó-étolaj 5 l|4290|kanna','Repceolaj 1 l|849','Kristálycukor 1 kg|449','Kristálycukor 5 kg|2190|zsák','Porcukor 500 g|399','Barna nádcukor 500 g|699',
+  'Finomliszt BL55 1 kg|329','Finomliszt BL55 10 kg|2990|zsák','Rétesliszt 1 kg|399','Teljes kiőrlésű liszt 1 kg|549','Kukoricadara 500 g|299','Búzadara 500 g|279',
+  'Hosszú szemű rizs 1 kg|699','Jázminrizs 1 kg|1190','Barna rizs 500 g|649','Asztali só 1 kg|189','Jódozott só 1 kg|229','Tengeri só 500 g|459',
+  'Ételecet 10% 1 l|249','Almaecet 0,5 l|459','Szárított bab 500 g|599','Vöröslencse 500 g|749','Sárgaborsó 500 g|399','Zabpehely 500 g|459','Sütőpor 12 g|59','Szódabikarbóna 50 g|149','Instant élesztő 7 g|99']],
+ ['Tészta',27,[
+  'Spagetti száraztészta 500 g|579','Penne száraztészta 500 g|579','Fusilli száraztészta 500 g|579','Szarvacska 4 tojásos 500 g|649','Csiga tészta 4 tojásos 250 g|449',
+  'Cérnametélt 4 tojásos 250 g|429','Tarhonya 500 g|549','Lasagne lap 500 g|899','Kiskocka tészta 500 g|549','Teljes kiőrlésű spagetti 500 g|749','Nokedli tészta 500 g|599']],
+ ['Tejtermék, tojás',5,[
+  'Tartós tej 1,5% 1 l|349','Tartós tej 2,8% 1 l|379','Friss tej 2,8% 1 l|429','Kakaós tej 0,5 l|399','Tejföl 20% 330 g|529','Tejföl 12% 800 g|999',
+  'Natúr joghurt 150 g|159','Gyümölcsjoghurt 150 g|199','Kefir 450 g|349','Vaj 82% 200 g|899','Margarin 500 g|749|db|27','Trappista sajt 1 kg|3790',
+  'Trappista sajt szeletelt 125 g|629','Edami sajt 1 kg|3590','Ömlesztett sajt 8 cikk 140 g|569','Túró 250 g|599','Mascarpone 250 g|999','Főzőtejszín 20% 200 ml|399',
+  'Habtejszín 30% 200 ml|549','Tojás M-es, 10 db|1090|tálca','Tojás L-es, 30 db|3490|tálca']],
+ ['Konzerv, szósz',27,[
+  'Paradicsompüré 400 g|499','Sűrített paradicsom 70 g|149','Hámozott paradicsom 400 g|449','Csemegekukorica 340 g|449','Zöldborsó konzerv 400 g|429',
+  'Vörösbab konzerv 400 g|399','Csicseriborsó konzerv 400 g|449','Tonhal saját lében 160 g|899','Szardínia olajban 125 g|599','Májkrém 100 g|299',
+  'Vagdalt hús konzerv 400 g|899','Lecsó 680 g|1090','Csemege uborka 720 ml|799','Ecetes paprika 720 ml|899','Ketchup 500 g|649','Majonéz 410 g|949',
+  'Mustár 350 g|399','Paradicsomos szósz 500 g|899','Gulyáskrém 160 g|699','Erős Pista jellegű paprikakrém 200 g|699']],
+ ['Fűszer',27,[
+  'Őrölt fűszerpaprika, édes 100 g|849','Őrölt fűszerpaprika, csípős 100 g|849','Őrölt fekete bors 50 g|599','Majoranna 10 g|299','Babérlevél 5 g|249','Köménymag 30 g|299',
+  'Fokhagymapor 30 g|349','Vegeta jellegű ételízesítő 250 g|799','Húsleveskocka 6 db|299','Vaníliás cukor 8 g|79','Fahéj őrölt 20 g|349','Szerecsendió 10 g|449']],
+ ['Édesség, snack',27,[
+  'Tejcsokoládé 100 g|549','Étcsokoládé 70% 100 g|749','Mogyorós tejcsokoládé 100 g|649','Ostyaszelet 30 g|149','Kakaós csiga keksz 200 g|499','Vajas keksz 200 g|449',
+  'Háztartási keksz 180 g|349','Zabpelyhes keksz 200 g|599','Túrórudi jellegű desszert 30 g|189|db|5','Gumicukor 100 g|399','Nyalóka 10 g|69','Mézeskalács 150 g|599',
+  'Sós perec 200 g|499','Burgonyachips sós 70 g|499','Burgonyachips paprikás 140 g|849','Pattogatott kukorica 3×100 g|649','Sós földimogyoró 150 g|699','Napraforgómag pörkölt 100 g|349',
+  'Puffasztott rizs 100 g|399','Müzliszelet 25 g|189','Lekvár, kajszi 340 g|899','Méz akácméz 500 g|2490','Kakaópor 200 g|899','Nugátkrém 400 g|1490']],
+ ['Kávé, tea',27,[
+  'Őrölt kávé 250 g|1790','Őrölt kávé 1 kg|6490','Szemes kávé 1 kg|6990','Instant kávé 100 g|1890','3in1 kávé 10 db|899','Kávékapszula 10 db|1690',
+  'Fekete tea, 20 filter|549','Gyümölcstea, 20 filter|599','Zöld tea, 20 filter|699','Kamillatea, 20 filter|499','Csipkebogyó tea, 20 filter|549','Borsmentatea, 20 filter|499',
+  'Kávétejszín 10×10 g|349','Kávéfehérítő 200 g|699']],
+ ['Üdítő, víz',27,[
+  'Ásványvíz szénsavas 1,5 l|199','Ásványvíz mentes 1,5 l|199','Ásványvíz 1,5 l, 6 db|1194|zsugor','Ásványvíz 0,5 l, 12 db|1788|zsugor','Szóda 1,5 l|149',
+  'Szénsavas üdítő, kóla 2 l|749','Szénsavas üdítő, narancs 2 l|649','Szénsavas üdítő 0,5 l, 12 db|3990|karton','Szénsavas üdítő, citrom 1,5 l|599','Tonik 1 l|549',
+  'Narancslé 100% 1 l|799','Almalé 100% 1 l|649','Multivitamin nektár 1 l|549','Őszibarack nektár 1 l|549','Szörp, málna 0,7 l|1190','Szörp, bodza 0,7 l|1190',
+  'Jeges tea, citrom 1,5 l|499','Jeges tea, őszibarack 1,5 l|499','Energiaital 250 ml|349','Sportital 0,5 l|449']],
+ ['Sör, bor',27,[
+  'Világos sör 0,5 l dobozos|349','Világos sör 0,5 l, 24 db|7990|karton','Barna sör 0,5 l|399','Búzasör 0,5 l|459','Alkoholmentes sör 0,5 l|329','Radler citrom 0,5 l|349',
+  'Száraz fehérbor 0,75 l|1690','Félédes fehérbor 0,75 l|1590','Száraz vörösbor 0,75 l|1890','Rozébor 0,75 l|1690','Pezsgő, édes 0,75 l|1990','Fröccsbor 1,5 l|1990']],
+ ['Fagyasztott',27,[
+  'Fagyasztott hasábburgonya 2,5 kg|2490|zsák','Fagyasztott zöldborsó 450 g|749','Fagyasztott leveszöldség 450 g|699','Fagyasztott spenót 450 g|699',
+  'Mirelit pizza, sonkás 350 g|1290','Halrudacska 300 g|1490','Fagyasztott rétes, túrós 600 g|1690','Vaníliás jégkrém 1 l|1490','Jégkrém tölcsér 120 ml|449',
+  'Fagyasztott gyümölcsmix 450 g|1190','Rántott csirkemell 500 g|2490','Gombóc, szilvás 1 kg|1990']],
+ ['Hús, felvágott',27,[
+  'Párizsi 1 kg|2690','Krinolin 1 kg|2990','Virsli 1 kg|2490','Füstölt kolbász 1 kg|4990','Szalámi szeletelt 100 g|899','Sonka szeletelt 100 g|699',
+  'Csirkemell filé 1 kg|2990|kg|5','Csirkecomb 1 kg|1690|kg|5','Sertéskaraj 1 kg|2690|kg|5','Darált sertéshús 1 kg|2190|kg|5','Sertészsír 1 kg|1290','Bacon szeletelt 150 g|899']],
+ ['Pékáru',18,[
+  'Fehér kenyér 1 kg|699','Félbarna kenyér 1 kg|749','Rozskenyér 500 g|599','Zsemle 60 g|59','Kifli 50 g|49','Kakaós csiga 90 g|249','Pogácsa, sajtos 100 g|249','Toast kenyér 500 g|699']],
+ ['Háztartás, vegyiáru',27,[
+  'Mosogatószer 1 l|799','Mosogatószer 5 l|2990|kanna','Mosogatógép-tabletta 40 db|3990','Általános tisztítószer 1 l|899','Zsíroldó spray 750 ml|1190','Ablaktisztító 750 ml|999',
+  'Fürdőszobai tisztító 750 ml|1190','WC-tisztító gél 750 ml|899','Hypo 1 l|449','Mosópor 3 kg|3990','Folyékony mosószer 2 l|3490','Öblítő 2 l|1990',
+  'Szivacs 5 db|399','Mikroszálas törlőkendő 3 db|799','Szemeteszsák 60 l, 20 db|699','Alufólia 30 m|1190','Folpack 30 m|799','Sütőpapír 10 m|699','Gyufa 10 doboz|349','Gyertya, mécses 10 db|599']],
+ ['Higiénia',27,[
+  'Toalettpapír, 8 tekercs|1999|csomag','Toalettpapír, 24 tekercs|5490|csomag','Papírtörlő, 2 tekercs|899|csomag','Papírzsebkendő 10×10 db|599|csomag','Szalvéta 100 db|449|csomag',
+  'Folyékony szappan 500 ml|799','Szappan 100 g|299','Tusfürdő 400 ml|1190','Sampon 400 ml|1390','Fogkrém 75 ml|899','Fogkefe|599','Nedves törlőkendő 64 db|599','Kézfertőtlenítő gél 500 ml|1490','Pelenka 4-es méret 50 db|5990|csomag']]
+];
+const CAT_CODES={'Alapélelmiszer':100,'Tészta':104,'Tejtermék, tojás':110,'Konzerv, szósz':120,'Fűszer':125,'Édesség, snack':130,'Kávé, tea':140,'Üdítő, víz':150,'Sör, bor':160,'Fagyasztott':170,'Hús, felvágott':180,'Pékáru':185,'Háztartás, vegyiáru':190,'Higiénia':195};
+/* Csomagok: [azonosító, név, [[cikknév eleje, mennyiség], …]] */
+const K_SEED=[
+  ['CS-01','Reggeliző csomag',[['Tartós tej 2,8%',2],['Vaj 82%',1],['Őrölt kávé 250 g',1]]],
+  ['CS-02','Sütős csomag',[['Finomliszt BL55 1 kg',3],['Kristálycukor 1 kg',2],['Napraforgó-étolaj 1 l',1],['Sütőpor',4],['Vaníliás cukor',4]]],
+  ['CS-03','Tésztás csomag',[['Spagetti',4],['Paradicsompüré',2],['Paradicsomos szósz',1]]],
+  ['CS-04','Kávézó-indító csomag',[['Szemes kávé 1 kg',2],['Kávétejszín',3],['Kristálycukor 1 kg',2]]],
+  ['CS-05','Takarító csomag',[['Általános tisztítószer',2],['Ablaktisztító',1],['Szivacs',2],['Szemeteszsák',2]]],
+  ['CS-06','Büfé üdítőcsomag',[['Ásványvíz 0,5 l, 12 db',2],['Szénsavas üdítő 0,5 l, 12 db',1],['Energiaital',12]]],
+  ['CS-07','Grillcsomag',[['Füstölt kolbász',1],['Mustár',2],['Ketchup',2],['Világos sör 0,5 l dobozos',12]]],
+  ['CS-08','Iskolakezdő uzsonnacsomag',[['Kakaós tej',6],['Müzliszelet',6],['Ostyaszelet',6]]],
+  ['CS-09','Mosókonyha csomag',[['Mosópor',1],['Öblítő',1],['Hypo',2]]],
+  ['CS-10','Ünnepi sütemény csomag',[['Finomliszt BL55 1 kg',2],['Porcukor',2],['Kakaópor',1],['Mascarpone',2],['Habtejszín',4]]]
+];
+/* Vevők: determinisztikus mintagenerálás (fiktív nevek, valós települések) */
+const C_NAMES=['Napsugár','Hajnal','Kökény','Tisza-parti','Kertvárosi','Piactéri','Sarok','Fenyő','Rozmaring','Gyöngyvirág','Pipacs','Akác','Szivárvány','Bodza','Csillag','Levendula','Kikelet','Hársfa','Tölgyfa','Berkenye','Árnyas','Délibáb','Fecske','Pacsirta','Szilvafa','Barackvirág','Somfa','Vadrózsa','Ezüstnyár','Holdfény','Búzavirág','Kalász','Margaréta','Nefelejcs','Galagonya','Kakukk','Diófa','Mandula','Szőlőfürt','Tavirózsa'];
+const C_TYPES=[['ABC','Kft.'],['Vegyesbolt','Bt.'],['Élelmiszer','Kft.'],['Csemege','Bt.'],['Büfé',''],['Pékség','Kft.'],['Kisbolt','e.v.'],['Étterem','Kft.'],['Cukrászda','Bt.'],['Kávézó','Kft.'],['Falatozó','Bt.'],['Panzió','Kft.'],['Konyha','Kft.'],['Diszkont','Kft.'],['Italdiszkont','Bt.'],['Nagykonyha','Kft.']];
+const C_TOWNS=[['Debrecen',4024],['Debrecen',4025],['Debrecen',4026],['Debrecen',4027],['Debrecen',4028],['Debrecen',4031],['Debrecen',4032],['Hajdúböszörmény',4220],['Hajdúszoboszló',4200],['Balmazújváros',4060],['Hajdúnánás',4080],['Berettyóújfalu',4100],['Téglás',4243],['Újfehértó',4244],['Nyíregyháza',4400],['Nyíregyháza',4405],['Nagykálló',4320],['Nyírbátor',4300],['Mátészalka',4700],['Mátészalka',4700],['Fehérgyarmat',4900],['Kisvárda',4600],['Vásárosnamény',4800],['Csenger',4765],['Nyírmeggyes',4722],['Ópályi',4821],['Kocsord',4751],['Jánkmajtis',4741]];
+const C_STREETS=['Kossuth utca','Petőfi utca','Rákóczi út','Arany János utca','Szabadság tér','Dózsa György út','Bocskai utca','Széchenyi utca','Ady Endre utca','Hunyadi utca','Jókai utca','Kölcsey utca','Bem tér','Piac utca','Vasút utca','Árpád utca','Táncsics utca','Deák Ferenc utca','Béke utca','Iskola utca'];
+function prng(seedN){let a=seedN>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
+
+function seed(){
+  const t=Date.now();
+  const R=prng(20261127);
+  const products={};
+  CATALOG.forEach(([cat,vatDef,items])=>{
+    let n=CAT_CODES[cat]*100;
+    items.forEach(s=>{
+      const [name,g,unit,vat]=s.split('|');const v=(vat?+vat:vatDef)*100;const net=netFromGross(+g,v);const id=String(++n);
+      const r=R();const stock=r<0.06?0:r<0.26?1+Math.floor(R()*20):21+Math.floor(R()*580);
+      products[id]={id,name,unit:unit||'db',cat,net,purchase:Math.round(net*(0.72+R()*0.12)),vat:v,stock,active:true};
+    });
+  });
+  const byName=pre=>Object.values(products).find(p=>p.name.startsWith(pre)).id;
+  const packages={};
+  K_SEED.forEach(([id,name,items])=>{packages[id]={id,name,active:true,items:items.map(([pre,q])=>{const pid=byName(pre);return {pid,q,net:Math.round(products[pid].net*0.92)}})}});
+  const customers={};const usedNames=new Set();let cn=20000;
+  while(cn<20140){
+    const nm=C_NAMES[Math.floor(R()*C_NAMES.length)], ty=C_TYPES[Math.floor(R()*C_TYPES.length)];
+    const name=(nm+' '+ty[0]+(ty[1]?' '+ty[1]:''));if(usedNames.has(name))continue;usedNames.add(name);
+    const [town,zip]=C_TOWNS[Math.floor(R()*C_TOWNS.length)], st=C_STREETS[Math.floor(R()*C_STREETS.length)];
+    const id='V-'+(++cn);customers[id]={id,name,addr:zip+' '+town+', '+st+' '+(1+Math.floor(R()*88))+'.',active:true};
+  }
+  const users={
+    'kovacs.peter':{u:'kovacs.peter',name:'Kovács Péter',po:'limited',bp:1000,active:true,pin:'1234',tv:1,lastLogin:t-80*MIN,lastSync:t-12*MIN,closed:{n:2,old:1,at:t-12*MIN}},
+    'nagy.anna':{u:'nagy.anna',name:'Nagy Anna',po:'none',bp:0,active:true,pin:'2468',tv:1,lastLogin:t-150*MIN,lastSync:t-150*MIN,closed:{n:0,old:0,at:t-150*MIN}},
+    'szabo.gabor':{u:'szabo.gabor',name:'Szabó Gábor',po:'free',bp:0,active:true,pin:'1357',tv:1,lastLogin:t-DAY,lastSync:t-DAY+2*3600000,closed:{n:1,old:0,at:t-DAY+2*3600000}},
+    'toth.eva':{u:'toth.eva',name:'Tóth Éva',po:'none',bp:0,active:true,pin:null,tv:1,lastLogin:null,lastSync:null,closed:null},
+    'varga.zsolt':{u:'varga.zsolt',name:'Varga Zsolt',po:'none',bp:0,active:false,pin:'9999',tv:1,lastLogin:t-40*DAY,lastSync:t-40*DAY,closed:{n:0,old:0,at:t-40*DAY}}
+  };
+  const np0=Object.keys(products).length;
+  const server={products,packages,customers,users,ver:{products:1,stock:1,customers:1,packages:1},imported:{products:t-8*3600000,stock:t-40*MIN,customers:t-8*3600000,packages:t-DAY},orders:[],seq:96,
+    files:{CK:{seq:41,at:t-8*3600000,rows:np0,note:'3 új · 11 módosult · 1 inaktivált'},KS:{seq:1873,at:t-40*MIN,rows:np0+2,note:'2 ismeretlen cikk kihagyva'},VV:{seq:41,at:t-8*3600000,rows:140,note:'2 új · 5 módosult'},
+      CS:{seq:12,at:t-DAY,rows:10,note:'1 új · 2 módosult'},FH:{seq:7,at:t-8*3600000,rows:5,note:'5 felhasználó · 1 PIN-re vár'}},
+    errors:[{type:'KS',file:'KS001872.XML',at:t-70*MIN,msg:'Formai hiba a 112. sorban (hiányzó idézőjel), a fájl a \\TTXML\\HIBA\\ mappába került'}],
+    rn:{seq:0,files:[]},exportErrors:[]};
+  const mk=(user,cid,lines,ageMin,flags,deliv)=>{
+    const o={id:uid(),no:null,user,customerId:cid,delivery:deliv||dstr(t+DAY),note:'',lines,createdAt:t-(ageMin+20)*MIN,receivedAt:t-ageMin*MIN,status:'exported',flags:flags||[],history:[]};
+    o.history.push({s:'created',at:o.createdAt,by:user});o.history.push({s:'received',at:o.receivedAt,by:null});
+    server.orders.unshift(o);return o;
+  };
+  const pl=(pid,qty,unitNet,reason)=>{const p=products[pid];return {type:'product',pid,name:p.name,qty,listNet:p.net,unitNet:unitNet??p.net,purchase:p.purchase,vat:p.vat,reason:reason||''}};
+  const kl=(kid,qty)=>{const k=packages[kid];return {type:'package',kid,name:k.name,qty,items:clone(k.items).map(i=>Object.assign(i,{name:products[i.pid].name,vat:products[i.pid].vat}))}};
+  const pids=Object.keys(products).filter(id=>products[id].stock>0), cids=Object.keys(customers), kids=Object.keys(packages);
+  const reps=['kovacs.peter','nagy.anna','szabo.gabor'];
+  const hot=cids.slice(0,18);
+  const pick=a=>a[Math.floor(R()*a.length)];
+  const randLines=()=>{const n=2+Math.floor(R()*7),seen=new Set(),ls=[];
+    for(let i=0;i<n;i++){const id=pick(pids);if(seen.has(id))continue;seen.add(id);ls.push(pl(id,1+Math.floor(R()*(products[id].unit==='db'?24:6))))}
+    if(R()<0.3)ls.push(kl(pick(kids),1+Math.floor(R()*3)));return ls};
+  /* régebbi rendelések: 6 napra visszamenőleg; mind exportálva */
+  const ages=Array.from({length:34},()=>26*60+Math.floor(R()*5*24*60)).sort((a,b)=>b-a);
+  let hk=0;
+  for(const age of ages){
+    R();
+    mk(pick(reps),hot[(hk++)%10],randLines(),age,[],dstr(t-age*MIN+DAY));
+  }
+  /* mai rendelések */
+  const tages=Array.from({length:9},()=>200+Math.floor(R()*300)).sort((a,b)=>b-a);
+  for(let i=0;i<9;i++){const age=tages[i];mk(pick(reps),pick(hot),randLines(),age)}
+  const oil=byName('Napraforgó-étolaj 1 l'), ab=pick(cids);
+  mk('nagy.anna',ab,[pl(byName('Ásványvíz 1,5 l, 6 db'),6),pl(byName('Mosogatószer 1 l'),4),pl(oil,10)],120,['price_changed']);
+  server.orders[0].lines[2].listNet=server.orders[0].lines[2].unitNet=netFromGross(849,2700);
+  const cof=byName('Őrölt kávé 250 g');
+  mk('kovacs.peter',pick(cids),[pl(cof,3,netFromGross(1690,2700),'Törzsvásárlói kedvezmény'),pl(byName('Fekete tea'),6),kl('CS-01',2)],35,['price_override']);
+  mk('szabo.gabor',pick(cids),randLines(),18);
+  server.orders.sort((a,b)=>a.receivedAt-b.receivedAt);
+  /* minden beérkezett rendelés azonnal RN fájlba került (D-0XX+59) */
+  server.rn.seq=311;server.orders.forEach(o=>{const file='RN'+pad6(++server.rn.seq)+'.XML',at=o.receivedAt+MIN;o.rnFile=file;o.history.push({s:'exported',at,by:null,note:file});server.rn.files.unshift({file,at,count:1})});
+  server.orders.reverse();
+  const ob=(cid,lines,closedMin)=>({id:uid(),customerId:cid,delivery:dstr(t+DAY),note:'',lines,user:'kovacs.peter',createdAt:t-(closedMin+15)*MIN,closedAt:t-closedMin*MIN});
+  const outbox=[ob(hot[2],randLines(),26*60),ob(hot[5],randLines(),40)];
+  const ob2=ob(hot[7],randLines(),5*60);ob2.user='szabo.gabor';outbox.push(ob2);
+  /* rendelésszámok (D-0XX+68): tabletenként és naponként 001-től, lezárási sorrendben. Ez a tablet a 01-es;
+     a 02-es tablet mai 001-es száma a demóban „elveszett” (a riportban: ismeretlen) */
+  const TAB={'kovacs.peter':'01','nagy.anna':'02','szabo.gabor':'03'}, seqs={}, today=dayKey(t);
+  server.orders.map(o=>({o,tb:TAB[o.user]||'01',at:o.receivedAt-3*MIN})).concat(outbox.map(o=>({o,tb:'01',at:o.closedAt,local:true}))).sort((a,b)=>a.at-b.at)
+    .forEach(e=>{const day=dayKey(e.at),k=e.tb+day;let n=(seqs[k]||0)+1;if(e.tb==='02'&&day===today&&!seqs[k])n++;seqs[k]=n;
+      const no=e.tb+'-'+day+'-'+String(n).padStart(3,'0');if(e.local)e.o.orderNo=no;else e.o.no=no;e.o.recordedAt=e.at});
+  Object.values(users).forEach(u=>{if(u.closed){u.closed.nos=outbox.filter(o=>o.user===u.u).map(o=>o.orderNo);u.closed.n=u.closed.nos.length}});
+  const tseq=seqs['01'+today]||0;
+  return {
+    v:6, view:'tablet', site:'Debrecen', online:true, offsetMs:0, demoOpen:true, exportFail:false,
+    settings:{green:60,yellow:240,tabletSync:15,tokenDays:14,deliveryMin:1,importMin:30,closedWarnDays:1,qtyWarn:1000,exportRetryMin:5},
+    server,
+    tablet:{catalog:clone({products,packages,customers}),ver:clone(server.ver),stockImported:server.imported.stock,
+      lastSyncOk:t-12*MIN,lastSyncAttempt:t-12*MIN,lastSyncError:null,outbox,myOrders:[],
+      known:{'kovacs.peter':{tv:1,salt:'s1',hash:pinHash('kovacs.peter','1234','s1'),at:t-80*MIN}},session:null,tabletNo:'01',orderSeq:{day:today,seq:tseq}},
+    ui:{tab:'new',ptab:'products',psearch:'',pcat:'',ofilter:'all',draft:null,modal:null,loginErr:'',loginUser:'kovacs.peter',loginPin:'1234',setupErr:''}
+  };
+}
+function pad6(n){return String(n).padStart(6,'0')}
+function fstamp(ms){const d=new Date(ms);return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())}
+
+const STATUS={
+  closed:{l:'Lezárva, küldésre vár',c:'info'}, received:{l:'Beérkezett',c:'info'}, exported:{l:'Átadva',c:'ok'}, error:{l:'Exporthiba',c:'bad'}
+};
+/* jelzések: csak tájékoztatók, a rendelés XML-jébe kerülnek (Order@flags), a Pegazusban döntenek róluk */
+const FLAGS=['price_override','price_changed','over_stock','inactive_product','inactive_package','inactive_customer','past_delivery_date'];
+const FLAG={
+  price_override:{l:'módosított ár'}, price_changed:{l:'árváltozás'}, over_stock:{l:'készlet felett'},
+  inactive_product:{l:'inaktív cikk'}, inactive_package:{l:'inaktív csomag'}, inactive_customer:{l:'inaktív vevő'}, past_delivery_date:{l:'lejárt szállítási dátum'}
+};
+const HIST={created:'Rögzítve a tableten',received:'Beérkezett a szerverre',exported:'Átadva a Pegazusnak',error:'Exporthiba',resent:'Újraküldve a tabletről'};
+const FTYPES=[['CK','Cikkek'],['KS','Készlet'],['VV','Vevők'],['CS','Csomagok'],['FH','Felhasználók']];
+const PO_L={none:'nincs',limited:'korlátozott',free:'szabad'};
+
+/* ---------- állapot ---------- */
+let S;
+try{const raw=localStorage.getItem(STORE_KEY);S=raw?JSON.parse(raw):null;if(!S||S.v!==6)S=null}catch(e){S=null}
+if(!S)S=seed();
+S.ui.modal=null;
+let syncing=false, toastTimer=null, resetArmed=false;
+function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---------- üzleti logika ---------- */
+const T=()=>S.tablet, SV=()=>S.server;
+function me(){const s=T().session;return s?SV().users[s.u]:null}
+function cat(){return T().catalog}
+function newDraft(){return {id:uid(),customerId:null,delivery:dstr(now()+S.settings.deliveryMin*DAY),note:'',writerNote:'',lines:[]}}
+function draft(){if(!S.ui.draft)S.ui.draft=newDraft();return S.ui.draft}
+function lineGross(l){
+  if(l.type==='package')return l.items.reduce((s,i)=>s+grossOf(i.net,i.vat)*i.q,0)*l.qty;
+  return grossOf(l.unitNet,l.vat)*l.qty;
+}
+function lineNet(l){
+  if(l.type==='package')return l.items.reduce((s,i)=>s+i.net*i.q,0)*l.qty;
+  return l.unitNet*l.qty;
+}
+const totals=lines=>({gross:lines.reduce((s,l)=>s+lineGross(l),0),net:lines.reduce((s,l)=>s+lineNet(l),0)});
+function pkgGross(k,products){return k.items.reduce((s,i)=>s+grossOf(i.net,products[i.pid].vat)*i.q,0)}
+function pkgAvail(k,products){return Math.min.apply(null,k.items.map(i=>Math.floor(Math.max(0,products[i.pid].stock)/i.q)))}
+function stockChip(n,unit){if(n<=0)return '<span class="chip sq bad stockc">Nincs készlet</span>';if(n<=20)return '<span class="chip sq warn stockc">'+huInt.format(n)+' '+esc(unit)+'</span>';return '<span class="chip sq ok stockc">'+huInt.format(n)+' '+esc(unit)+'</span>'}
+
+function checkPrice(l,u){
+  if(l.type==='package')return null;
+  if(l.unitNet===l.listNet)return null;
+  if(u.po==='none')return 'Az árat nem módosíthatod.';
+  if(l.unitNet<l.purchase)return 'Ennél alacsonyabb ár nem adható.';
+  if(u.po==='limited'){
+    if(l.unitNet>l.listNet)return 'Az ár nem lehet magasabb a listaárnál.';
+    if(l.unitNet<discountFloorF(l.listNet,u.bp))return 'Legfeljebb '+pctTxt(u.bp)+'% kedvezmény adható.';
+  }
+  if(!l.reason||!l.reason.trim())return 'Add meg az árváltoztatás okát.';
+  return null;
+}
+function syncLevel(){
+  const t=T().lastSyncOk;if(!t)return 'red';
+  const m=(now()-t)/MIN;if(m<S.settings.green)return 'green';if(m<S.settings.yellow)return 'yellow';return 'red';
+}
+function myOutbox(){const u=me();return u?T().outbox.filter(o=>o.user===u.u):[]}
+function isOld(o){return now()-o.closedAt>=S.settings.closedWarnDays*DAY}
+function snip(t,n){t=String(t).replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1)+'…':t}
+function lineCount(lines){return lines.reduce((s,l)=>s+l.qty,0)}
+/* legkisebb beírható bruttó ár a jog szerint (tablet-db.js minAllowedGross); null, ha nem módosíthat */
+function minAllowedGross(l,u){
+  if(l.type==='package'||u.po==='none')return null;
+  let minF=l.purchase;if(u.po==='limited')minF=Math.max(minF,discountFloorF(l.listNet,u.bp));
+  let g=Math.max(0,grossOf(minF,l.vat)-1);while(netFromGross(g,l.vat)<minF)g++;return g;
+}
+function chipGross(l,p){const g=Math.ceil(grossOf(l.listNet,l.vat)*(1-p/100)), mg=minAllowedGross(l,me());return mg!==null&&g<mg?mg:g}
+
+/* PIN (D-0XX+71): offline ellenőrzéshez csak lenyomat tárolódik. A prototípusban egyszerű lenyomat, az éles kódban SHA-256 (tablet-db.js hashPin). */
+function pinHash(u,pin,salt){
+  const s=salt+':'+u+':'+pin;let h1=0xdeadbeef,h2=0x41c6ce57;
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0');
+}
+/* Beállítások: beégetett rendszergazda-PIN (D-0XX+78; élesben a konfigurációs fájlból) */
+const ADMIN_PIN='12358';
+
+/* rendelésszám (D-0XX+68): TT-ÉÉÉÉHHNN-NNN, tabletenként naponta 001-től, az első lezáráskor */
+function dayKey(ms){return dstr(ms).replace(/-/g,'')}
+function nextOrderNo(){
+  const t=T(), day=dayKey(now()), cur=t.orderSeq, seq=(cur&&cur.day===day?cur.seq:0)+1;
+  if(seq>999)return null;
+  t.orderSeq={day,seq};return t.tabletNo+'-'+day+'-'+String(seq).padStart(3,'0');
+}
+/* a szerver szinkronkor megadja a tablet aznapi legnagyobb számát: beérkezett és jelentett (+77) számok közül */
+function serverMaxSeq(tb,day){
+  let m=0;const chk=no=>{if(!no)return;const p=no.split('-');if(p[0]===tb&&p[1]===day)m=Math.max(m,+p[2])};
+  SV().orders.forEach(o=>chk(o.no));Object.values(SV().users).forEach(u=>(u.closed&&u.closed.nos||[]).forEach(chk));
+  return m;
+}
+/* hiányzó számok (D-0XX+68, +77): a legnagyobb beérkezett sorszám alatti, be nem érkezett számok, 7 napra */
+function missingNos(){
+  const sv=SV(), since=dayKey(now()-6*DAY), got={}, pend={}, out=[];
+  sv.orders.forEach(o=>{if(!o.no)return;const p=o.no.split('-');if(p[1]<since)return;const k=p[1]+'|'+p[0];(got[k]=got[k]||{})[+p[2]]=1});
+  Object.values(sv.users).forEach(u=>{if(u.closed&&u.closed.nos)u.closed.nos.forEach(n=>{pend[n]=u})});
+  Object.keys(got).sort().reverse().forEach(k=>{const [day,tb]=k.split('|'), s=got[k], max=Math.max.apply(null,Object.keys(s).map(Number));
+    for(let i=1;i<max;i++)if(!s[i]){const no=tb+'-'+day+'-'+String(i).padStart(3,'0');out.push({no,user:pend[no]||null})}});
+  return out;
+}
+
+/* exportfutás (D-0XX+72…74): received → exported; hiba esetén error, újrapróbálás exportRetryMin percenként, korlát nélkül */
+function exportRun(){
+  const sv=SV(), due=sv.orders.filter(o=>o.status==='received'||(o.status==='error'&&now()>=(o.nextTry||0)));
+  if(!due.length)return 0;
+  if(S.exportFail){
+    due.forEach(o=>{o.nextTry=now()+S.settings.exportRetryMin*MIN;
+      if(o.status!=='error'){o.status='error';o.exportError='A \\TTXML\\ mappa nem írható';o.history.push({s:'error',at:now(),by:null,note:o.exportError+' · e-mail a rendszergazdának'})}});
+    return due.length;
+  }
+  const file=writeRn(due);
+  due.forEach(o=>{o.status='exported';o.rnFile=file;delete o.nextTry;delete o.exportError;o.history.push({s:'exported',at:now(),by:null,note:file})});
+  return due.length;
+}
+function scheduleExport(){setTimeout(()=>{if(exportRun()){save();render()}},2500)}
+
+function writeRn(list){
+  const sv=SV(), file='RN'+pad6(++sv.rn.seq)+'.XML';
+  sv.rn.files.unshift({file,at:now(),count:list.length});return file;
+}
+function serverReceive(o){
+  const sv=SV(), flags=[];
+  const ex=sv.orders.find(x=>x.id===o.id);if(ex)return ex;   /* kettős küldés: ugyanaz a rendelés */
+  o.lines.forEach(l=>{
+    if(l.type==='product'){
+      const p=sv.products[l.pid];
+      if(!p||!p.active)flags.push('inactive_product');
+      else{
+        if(Math.abs(p.net-l.listNet)>0.004)flags.push('price_changed');
+        if(l.qty>p.stock)flags.push('over_stock');
+      }
+      if(l.unitNet!==l.listNet)flags.push('price_override');
+    }else{
+      const k=sv.packages[l.kid];
+      if(!k||!k.active||k.items.some(i=>!sv.products[i.pid]||!sv.products[i.pid].active))flags.push('inactive_package');
+      else{
+        k.items.forEach(i=>{const li=l.items.find(x=>x.pid===i.pid);if(!li||Math.abs(li.net-i.net)>0.004)flags.push('price_changed')});
+        if(l.qty>pkgAvail(k,sv.products))flags.push('over_stock');
+      }
+    }
+  });
+  if(o.delivery<dstr(now()))flags.push('past_delivery_date');
+  const c=sv.customers[o.customerId];if(!c||!c.active)flags.push('inactive_customer');
+  const uf=FLAGS.filter(f=>flags.includes(f));
+  const so={id:o.id,no:o.orderNo,recordedAt:o.recordedAt||o.closedAt,user:o.user,customerId:o.customerId,delivery:o.delivery,note:o.note,writerNote:o.writerNote||'',lines:o.lines,createdAt:o.createdAt,receivedAt:now(),status:'received',flags:uf,history:[{s:'created',at:o.createdAt,by:o.user},{s:'received',at:now(),by:null}]};
+  /* nincs ellenőrzés és jóváhagyás; a beérkezés azonnal exportfutást indít (D-0XX+59, +74) */
+  sv.orders.unshift(so);scheduleExport();
+  return so;
+}
+function reportClosed(su){
+  /* a tablet szinkronkor jelenti a lezárt, el nem küldött rendeléseinek számát (D-0XX+65) */
+  const ob=T().outbox.filter(o=>o.user===su.u);
+  su.closed={n:ob.length,old:ob.filter(isOld).length,at:now(),nos:ob.map(o=>o.orderNo)};   /* +77: a váró rendelések számai is */
+}
+
+function doSync(manual){
+  const t=T();
+  if(syncing)return;
+  if(!t.session){return}
+  t.lastSyncAttempt=now();
+  if(!S.online){t.lastSyncError='Nincs internetkapcsolat';save();render();if(manual)toast('Nincs internetkapcsolat. A szinkron később automatikusan megtörténik.');return}
+  syncing=true;render();
+  setTimeout(()=>{
+    syncing=false;
+    const sv=SV(), su=sv.users[t.session.u];
+    if(!su||!su.active||su.tv!==t.session.tv){
+      /* új PIN, törölt PIN vagy letiltás: kijelentkeztetés a következő szinkronnál (D-0XX+71) */
+      t.session=null;delete t.known[su?su.u:''];S.ui.tab='new';S.ui.modal=null;
+      t.lastSyncError='A bejelentkezés érvénytelen lett';if(su){S.ui.loginUser=su.u;S.ui.loginPin=''}
+      save();render();toast(!su||!su.active?'A fiókodat letiltották. Fordulj az irodához.':!su.pin?'A PIN-edet törölték. Kérj újat az irodától.':'Új PIN-t kaptál az irodától. Lépj be az új PIN-nel.');return;
+    }
+    let dl=0;
+    ['products','stock','customers','packages'].forEach(k=>{if(t.ver[k]!==sv.ver[k]){t.ver[k]=sv.ver[k];dl++}});
+    if(dl){t.catalog=clone({products:sv.products,packages:sv.packages,customers:sv.customers})}
+    t.stockImported=sv.imported.stock;
+    t.myOrders=sv.orders.filter(o=>o.user===su.u).map(o=>({id:o.id,no:o.no,status:o.status}));
+    const dk=dayKey(now()), srv=serverMaxSeq(t.tabletNo,dk);   /* a jelentés frissítése előtt: a korábban jelentett, de elveszett számok se ismétlődjenek */
+    t.lastSyncOk=now();t.lastSyncError=null;su.lastSync=now();reportClosed(su);
+    {const cur=t.orderSeq;   /* a sorszám csak nőhet (D-0XX+68) */
+     if(!cur||cur.day!==dk)t.orderSeq={day:dk,seq:srv};else if(cur.seq<srv)cur.seq=srv}
+    save();render();
+    if(manual||dl)toast('Szinkron kész'+(dl?' · '+dl+' adatkészlet frissült':''));
+  },900);
+}
+
+/* ---------- megjelenítés ---------- */
+const app=document.getElementById('app');
+function render(){
+  const v=S.view;
+  app.innerHTML=demoBar()+(v==='tablet'?tabletView():reportView())+modalView();
+  const f=app.querySelector('[data-autofocus]');if(f&&!f.value)try{f.focus({preventScroll:true})}catch(e){}
+  if(S.ui.flashOn&&S.view==='tablet'&&S.ui.tab==='new'&&!S.ui.modal){const q=app.querySelector('.qin[data-qi="0"]');if(q)try{q.focus({preventScroll:true});q.select()}catch(e){}}
+  S.ui.flashOn=false;
+}
+
+function demoBar(){
+  if(!S.demoOpen)return '<div class="demo"><div class="demo-in gut"><span class="demo-tag">Prototípus</span><span class="sp"></span><button data-act="demo-toggle" aria-label="Demóvezérlők megnyitása">Demó ▾</button></div></div>';
+  return '<div class="demo"><div class="demo-in gut">'+
+    '<span class="demo-tag">Prototípus · mintaadatok</span>'+
+    '<span class="seg" role="group" aria-label="Nézet"><button data-act="view" data-v="tablet" aria-pressed="'+(S.view==='tablet')+'">Tablet</button><button data-act="view" data-v="report" aria-pressed="'+(S.view==='report')+'">Státusz</button></span>'+
+    '<label class="sr" style="display:inline-flex;align-items:center;gap:6px">'+I.pin+'<select id="site" data-input="site" aria-label="Telephely"><option'+(S.site==='Debrecen'?' selected':'')+'>Debrecen</option><option'+(S.site==='Mátészalka'?' selected':'')+'>Mátészalka</option></select></label>'+
+    '<button data-act="net" class="'+(S.online?'net-on':'net-off')+'" aria-pressed="'+S.online+'">'+(S.online?I.wifi+' Online':I.wifioff+' Offline')+'</button>'+
+    '<button data-act="time" data-m="60" title="Az idő előretekerése">'+I.clock+' +1 óra</button>'+
+    '<button data-act="time" data-m="1440">+1 nap</button>'+
+    '<button data-act="import" title="Árváltozás és új készlet érkezik a Pegazusból (CK és KS fájl)">'+I.db+' Pegazus-import</button>'+
+    '<button data-act="fh" title="A Pegazus új PIN-t ad Kovács Péternek (FH fájl)">'+I.db+' FH: új PIN</button>'+
+    '<button data-act="exportfail" class="'+(S.exportFail?'armed':'')+'" aria-pressed="'+!!S.exportFail+'" title="A TTXML mappa nem írható: az export hibára fut">'+I.alert+(S.exportFail?' Exporthiba: be':' Exporthiba: ki')+'</button>'+
+    '<button data-act="reinstall" title="A tablet helyi adatai törlődnek, mint újratelepítéskor">'+I.reset+' Újratelepítés</button>'+
+    '<span class="sp"></span>'+
+    (S.offsetMs?'<span style="opacity:.8">Idő: +'+Math.round(S.offsetMs/3600000)+' óra</span>':'')+
+    '<button data-act="reset" class="'+(resetArmed?'armed':'')+'">'+I.reset+(resetArmed?' Biztosan? Koppints újra':' Alaphelyzet')+'</button>'+
+    '<button data-act="demo-toggle" aria-label="Demóvezérlők összecsukása">▴</button>'+
+  '</div></div>';
+}
+
+/* ----- tablet ----- */
+function tabletView(){
+  if(!T().tabletNo)return setupView();
+  if(!T().session)return loginView();
+  return '<div class="screen'+(S.ui.tab==='new'?' order':'')+'">'+tabletHeader()+subBar()+(S.ui.tab==='new'?orderView():S.ui.tab==='send'?sendView():myOrdersView())+'</div>';
+}
+function loginView(){
+  const ui=S.ui;
+  const demoUsers=Object.values(SV().users).filter(x=>x.active);
+  return '<div class="screen"><div class="login">'+loginBrand()+
+   '<div class="login-form-wrap gut">'+
+     '<form class="login-form" data-form="login" autocomplete="off">'+
+       '<div style="display:flex;align-items:flex-start;gap:12px"><div style="display:flex;flex-direction:column;gap:6px;flex:1"><h2>Bejelentkezés</h2><p class="muted" style="margin:0">Felhasználónév és PIN; a PIN-t az irodától kapod. Az első bejelentkezéshez internetkapcsolat kell, utána '+S.settings.tokenDays+' napig offline is működik.</p></div><button type="button" class="icon-btn" data-act="admin" aria-label="Beállítások">'+I.gear+'</button></div>'+
+       '<div class="field"><label for="lu">Felhasználónév</label><input class="input" id="lu" name="u" value="'+esc(ui.loginUser||'')+'" autocapitalize="off"></div>'+
+       '<div class="field"><label for="lp">PIN</label><input class="input" id="lp" name="p" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="'+esc(ui.loginPin||'')+'" style="letter-spacing:.3em"></div>'+
+       (ui.loginErr?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(ui.loginErr)+'</span></div>':'')+
+       '<button class="btn primary" type="submit" style="height:56px;font-size:17px">Bejelentkezés</button>'+
+       '<div class="chip '+(S.online?'ok':'warn')+'" style="align-self:flex-start;padding:8px 12px">'+(S.online?I.wifi+' Online · a szerver elérhető':I.wifioff+' Offline · csak korábban belépett felhasználó léphet be')+'</div>'+
+       '<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Mintafelhasználók (koppintásra a PIN-t is kitölti)</span><div class="demo-users">'+
+         demoUsers.map(x=>'<button type="button" data-act="fill-user" data-u="'+x.u+'">'+esc(x.name)+' · '+(x.po==='limited'?'max. '+pctTxt(x.bp)+'%':({none:'nincs árjog',free:'szabad ár'})[x.po])+' · '+(x.pin?'PIN: '+esc(x.pin):'PIN-re vár')+'</button>').join('')+
+       '</div></div>'+
+     '</form>'+
+     '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.1 · tablet '+esc(T().tabletNo||'–')+'</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+   '</div></div></div>';
+}
+function loginBrand(){
+  return '<div class="login-brand gut"><div style="display:flex;flex-direction:column;gap:28px">'+
+     '<div class="logo-pill"><img src="'+LOGO_TT+'" alt="Tisza-Trade Kft."></div>'+
+     '<div><h1>Rendelésfelvétel</h1><p>Rendelések rögzítése tableten, térerő nélkül is.</p></div>'+
+     '<span class="site-pill">'+I.pin+esc(S.site)+' telephely</span></div>'+
+     '<span class="small" style="opacity:.8">Tisza-Trade Kft. · belső használatra</span></div>';
+}
+/* első indítás: tabletszám (D-0XX+75); később csak a Beállításokban, rendszergazda-PIN-nel */
+function setupView(){
+  return '<div class="screen"><div class="login">'+loginBrand()+'<div class="login-form-wrap gut"><form class="login-form" data-form="setup" autocomplete="off">'+
+   '<div style="display:flex;flex-direction:column;gap:6px"><h2>Tablet beállítása</h2><p class="muted" style="margin:0">Első indítás. Add meg a tablet számát (01–99); telepítéskor a rendszergazda adja meg. A rendelésszámok ezzel kezdődnek (például '+esc('01-'+dayKey(now())+'-001')+'). Később csak a Beállításokban módosítható, rendszergazda-PIN-nel.</p></div>'+
+   '<div class="field"><label for="tn">Tabletszám</label><input class="input" id="tn" name="tn" inputmode="numeric" pattern="[0-9]*" maxlength="2" style="width:120px;font-size:22px;font-weight:600;letter-spacing:.1em" data-autofocus></div>'+
+   (S.ui.setupErr?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(S.ui.setupErr)+'</span></div>':'')+
+   '<button class="btn primary" type="submit" style="height:56px;font-size:17px">Mentés</button></form></div></div></div>';
+}
+function syncBadge(){
+  const lv=syncLevel(),t=T();
+  const cls={green:'ok',yellow:'warn',red:'bad'}[lv], ic={green:I.check,yellow:I.warn,red:I.alert}[lv];
+  const txt=t.lastSyncOk?'Szinkron: '+hhmm(t.lastSyncOk)+' · '+ago(t.lastSyncOk):'Még nem volt szinkron';
+  return '<span id="syncbadge" class="stat '+cls+'">'+ic+'<span>'+esc(txt)+'</span></span>';
+}
+function pendBadge(){
+  const ob=myOutbox(), n=ob.length, old=ob.filter(isOld).length;
+  return '<button id="pendbadge" class="stat pend'+(n===0?' zero':'')+(old?' alarm':'')+'" data-act="tab" data-t="send">'+(old?I.alert:I.up)+'<span>'+(n?n+' küldésre vár'+(old?' · '+old+' régi':''):'Nincs küldésre váró')+'</span></button>';
+}
+function tabletHeader(){
+  const u=me(), ini=u.name.split(' ').map(s=>s[0]).join('').slice(0,2);
+  return '<header class="tbar"><div class="tbar-in gut">'+
+   '<div class="logo-pill"><img src="'+LOGO_TT+'" alt="Tisza-Trade Kft."></div>'+
+   '<div class="ttl"><b>Rendelésfelvétel</b><span>'+esc(S.site)+' telephely</span></div>'+
+   '<nav class="nav" aria-label="Fő menü"><button data-act="tab" data-t="new"'+(S.ui.tab==='new'?' aria-current="page"':'')+'>Új rendelés</button><button data-act="tab" data-t="send"'+(S.ui.tab==='send'?' aria-current="page"':'')+'>Küldés'+(myOutbox().length?' ('+myOutbox().length+')':'')+'</button><button data-act="tab" data-t="orders"'+(S.ui.tab==='orders'?' aria-current="page"':'')+'>Saját rendelések</button></nav>'+
+   '<span class="sp"></span>'+syncBadge()+pendBadge()+
+   '<button class="syncbtn'+(syncing?' spin':'')+'" data-act="sync" aria-label="Szinkronizálás most">'+I.sync+'</button>'+
+   '<button class="syncbtn" data-act="admin" aria-label="Beállítások">'+I.gear+'</button>'+
+   '<div class="who"><div class="avatar" aria-hidden="true">'+esc(ini)+'</div><span class="nm">'+esc(u.name)+'</span><button data-act="logout" aria-label="Kijelentkezés">'+I.out+'</button></div>'+
+  '</div></header>';
+}
+function subBar(){
+  const t=T();
+  if(!S.online)return '<div class="subbar off"><div class="subbar-in gut">'+I.wifioff+'<span><b>Nincs internetkapcsolat.</b> '+esc(S.site)+' telephely. Dolgozhatsz tovább és lezárhatsz rendeléseket; elküldeni kapcsolat esetén a Küldés menüben tudod őket. Készletadat a Pegazusból: '+hhmm(t.stockImported)+'.</span></div></div>';
+  return '<div class="subbar on"><div class="subbar-in gut">'+I.wifi+'<span>Online · '+esc(S.site)+' telephely · készletadat a Pegazusból: '+hhmm(t.stockImported)+(t.lastSyncError?' · utolsó próbálkozás sikertelen: '+esc(t.lastSyncError):'')+'</span></div></div>';
+}
+function orderView(){
+  const d=draft(), c=d.customerId?cat().customers[d.customerId]:null, tt=totals(d.lines), errs=S.ui.orderErr||{};
+  return '<div class="body gut">'+
+   '<div class="otop">'+
+     '<button class="obox'+(errs.customer?' err':'')+'" data-act="open-cust"><span class="lbl">Vevő *</span>'+(c?'<b>'+esc(c.name)+'</b><span class="small muted">'+esc(c.addr)+' · '+esc(c.id)+'</span>':'<b style="color:var(--brand-ink)">Vevő kiválasztása</b>')+'</button>'+
+     '<div class="obox'+(errs.delivery?' err':'')+'"><label class="lbl" for="deliv">Kért szállítási dátum *</label><input id="deliv" type="date" data-input="deliv" min="'+dstr(now()+S.settings.deliveryMin*DAY)+'" value="'+esc(d.delivery)+'"><span class="small muted">'+esc(fmtDate(d.delivery,true))+'</span></div>'+
+     '<div class="obox"><label class="lbl" for="onote">Megjegyzés a vevőhöz</label><input id="onote" type="text" data-input="note" value="'+esc(d.note)+'" placeholder="Például: hátsó bejárathoz szállítani"></div>'+
+   '</div>'+
+   '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+
+     '<button class="btn sm wnbtn'+(d.writerNote?' has':'')+'" data-act="wnote">'+I.edit+'<span>'+(d.writerNote?'Megjegyzés a kiírónak: '+esc(snip(d.writerNote,48)):'Megjegyzés a kiírónak')+'</span></button>'+
+     (c?'<button class="btn sm" data-act="prev">'+I.clock+' Előző rendelések</button>':'')+
+     (d.reopened?'<span class="chip info">'+I.reset+' '+esc(d.orderNo||'')+' módosítása – a végén zárd le újra; a szám nem változik</span>':'')+'</div>'+
+   (errs.msg?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(errs.msg)+'</span></div>':'')+
+   '<div class="split">'+
+    '<section class="pane prod" aria-label="Cikkek és csomagok"><div class="pane-head">'+
+      '<div class="ptabs" role="group" aria-label="Lista"><button data-act="ptab" data-t="products" aria-pressed="'+(S.ui.ptab==='products')+'">Cikkek</button><button data-act="ptab" data-t="packages" aria-pressed="'+(S.ui.ptab==='packages')+'">Csomagok</button></div>'+
+      (S.ui.ptab==='products'?'<select id="pcat" class="catsel" data-input="pcat" aria-label="Kategória"><option value="">Minden kategória</option>'+CATALOG.map(c=>'<option'+(S.ui.pcat===c[0]?' selected':'')+'>'+esc(c[0])+'</option>').join('')+'</select>':'')+
+      '<label class="search">'+I.search+'<input id="psearch" type="search" data-input="psearch" placeholder="Keresés név vagy cikkszám alapján" value="'+esc(S.ui.psearch)+'" aria-label="Keresés"></label>'+
+    '</div><div class="scroll" id="plist">'+productList()+'</div></section>'+
+    '<section class="pane cart" aria-label="Rendelés tételei"><div class="pane-head" style="justify-content:space-between"><h2 style="font-size:18px;font-weight:600">Rendelés tételei</h2><span class="muted small">'+d.lines.length+' sor</span></div>'+
+      '<div class="scroll">'+(d.lines.length?d.lines.map(cartLine).join(''):'<div class="empty">Még nincs tétel. Koppints a + gombra a cikk- vagy csomaglistában.</div>')+'</div>'+
+      '<div class="cart-foot"><div class="row muted small"><span>Nettó összesen</span><span>'+ftNet(tt.net)+'</span></div>'+
+      '<div class="row"><span style="font-weight:500">Bruttó végösszeg</span><span class="big">'+ft(tt.gross)+'</span></div>'+
+      '<button class="btn cta" style="height:56px;font-size:17px" data-act="submit">Rendelés lezárása</button></div>'+
+    '</section>'+
+   '</div></div>';
+}
+function productList(){
+  const q=S.ui.psearch.trim().toLowerCase(), c=cat();
+  if(S.ui.ptab==='packages'){
+    const ks=Object.values(c.packages).filter(k=>k.active&&(!q||k.name.toLowerCase().includes(q)||k.id.toLowerCase().includes(q)));
+    if(!ks.length)return '<div class="empty">Nincs találat.</div>';
+    return ks.map(k=>{const av=pkgAvail(k,c.products);return '<div class="prow"><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span class="nm"><span class="tag">Csomag</span> '+esc(k.name)+'</span><span class="small muted">'+k.items.map(i=>i.q+' × '+esc(c.products[i.pid].name)).join(' · ')+'</span></div>'+
+      (av>0?'<span class="chip sq '+(av<=5?'warn':'ok')+' stockc">'+av+' rendelhető</span>':'<span class="chip sq bad stockc">Nincs készlet</span>')+
+      '<span class="pr">'+ft(pkgGross(k,c.products))+'<br><span class="small muted" style="font-weight:400;display:inline-flex;gap:4px;align-items:center">'+I.lock+'fix ár</span></span>'+
+      '<button class="icon-btn" data-act="add-k" data-id="'+k.id+'" aria-label="'+esc(k.name)+' hozzáadása">'+I.plus+'</button></div>'}).join('');
+  }
+  const ps=Object.values(c.products).filter(p=>p.active&&(!S.ui.pcat||p.cat===S.ui.pcat)&&(!q||p.name.toLowerCase().includes(q)||p.id.includes(q)));
+  if(!ps.length)return '<div class="empty">Nincs találat.</div>';
+  const head='<div class="small muted" style="padding:8px 14px;border-bottom:1px solid var(--line)">'+ps.length+' cikk'+(S.ui.pcat?' · '+esc(S.ui.pcat):'')+'</div>';
+  return head+ps.map(p=>'<div class="prow"><div style="display:flex;flex-direction:column;min-width:0"><span class="nm">'+esc(p.name)+'</span><span class="small muted">'+p.id+' · '+esc(p.unit)+(S.ui.pcat?'':' · '+esc(p.cat))+'</span></div>'+stockChip(p.stock,p.unit)+'<span class="pr">'+ft(grossOf(p.net,p.vat))+'</span><button class="icon-btn" data-act="add-p" data-id="'+p.id+'" aria-label="'+esc(p.name)+' hozzáadása">'+I.plus+'</button></div>').join('');
+}
+function cartLine(l,i){
+  const u=me(), c=cat();
+  const step='<div class="stepper"><button data-act="qty" data-i="'+i+'" data-d="-1" aria-label="Kevesebb">−</button><input class="qin" type="text" inputmode="numeric" pattern="[0-9]*" data-qi="'+i+'" value="'+l.qty+'" aria-label="Mennyiség: '+esc(l.name)+'"><button data-act="qty" data-i="'+i+'" data-d="1" aria-label="Több">+</button></div>';
+  if(l.type==='package'){
+    const k=c.packages[l.kid], av=k?pkgAvail(k,c.products):0;
+    return '<div class="cline pkg'+(i===0&&S.ui.flashOn?' flash':'')+'"><div class="cline-main"><div class="nm"><b><span class="tag">Csomag</span> '+esc(l.name)+'</b><span class="small muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+I.lock+ft(lineGross(Object.assign({},l,{qty:1})))+' / csomag · fix ár'+(l.qty>av?' <span class="chip sq warn">készlet felett</span>':'')+'</span></div>'+step+'<span class="tot">'+ft(lineGross(l))+'</span></div>'+
+      '<div class="pkg-items">'+l.items.map(it=>'<span>'+it.q*l.qty+' × '+esc(it.name)+' · '+ft(grossOf(it.net,it.vat))+'</span>').join('')+'</div></div>';
+  }
+  const p=c.products[l.pid], unitG=grossOf(l.unitNet,l.vat), listG=grossOf(l.listNet,l.vat), mod=l.unitNet!==l.listNet;
+  const price=u.po==='none'?'<span>'+ft(unitG)+' / '+esc(p?p.unit:'db')+'</span>':
+    (mod?'<span class="strike">'+ft(listG)+'</span> ':'')+'<button class="pricebtn" data-act="open-price" data-i="'+i+'">'+ft(unitG)+' / '+esc(p?p.unit:'db')+'</button>'+(mod?' <span class="chip sq warn">módosított ár</span>':'');
+  return '<div class="cline'+(i===0&&S.ui.flashOn?' flash':'')+'"><div class="cline-main"><div class="nm"><b>'+esc(l.name)+'</b><span class="small muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+price+(p&&l.qty>p.stock?' <span class="chip sq warn">készlet felett</span>':'')+'</span></div>'+step+'<span class="tot">'+ft(lineGross(l))+'</span></div></div>';
+}
+function sendView(){
+  const ob=myOutbox().slice().sort((a,b)=>a.closedAt-b.closedAt), days=S.settings.closedWarnDays;
+  return '<div class="body gut" style="overflow:auto">'+
+   '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h1 style="font-size:22px;font-weight:600">Küldés</h1><span class="muted small">Lezárt, még el nem küldött rendelések. Küldés előtt módosíthatók.</span></div>'+
+   (!S.online?'<div class="note warn">'+I.wifioff+'<span>Nincs internetkapcsolat. A rendelések lezárva maradnak, kapcsolat esetén küldheted el őket.</span></div>':'')+
+   (ob.length?'<div class="card olist">'+ob.map(o=>{const c=cat().customers[o.customerId]||SV().customers[o.customerId],old=isOld(o);
+     return '<div class="srow'+(old?' old':'')+'"><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><b style="font-weight:600">'+esc(c?c.name:o.customerId)+'</b>'+
+       '<span class="small muted"><span class="mono">'+esc(o.orderNo||'')+'</span> · lezárva '+esc(rel(o.closedAt))+' · '+o.lines.length+' sor · kért szállítás '+esc(fmtDate(o.delivery))+'</span>'+
+       (old?'<span class="chip sq bad" style="align-self:flex-start">'+I.alert+' '+days+' napnál régebben nincs elküldve</span>':'')+'</div>'+
+       '<span class="r" style="font-weight:600;font-size:17px">'+ft(totals(o.lines).gross)+'</span>'+
+       '<div class="sacts"><button class="btn sm" data-act="open-order" data-id="'+o.id+'">Megnézem</button><button class="btn sm" data-act="edit-closed" data-id="'+o.id+'">Módosítás</button><button class="btn sm primary" data-act="send-one" data-id="'+o.id+'">'+I.up+' Küldés</button></div></div>'}).join('')+'</div>'
+   :'<div class="card empty">Nincs küldésre váró rendelés. A lezárt rendelések ide kerülnek.</div>')+
+   '</div>';
+}
+function myOrdersView(){
+  const u=me(), f=S.ui.ofilter, t=T();
+  const local=myOutbox().map(o=>({id:o.id,no:o.orderNo,customerId:o.customerId,delivery:o.delivery,lines:o.lines,status:'closed',when:o.closedAt,local:true}));
+  const srv=SV().orders.filter(o=>o.user===u.u).map(o=>{const m=t.myOrders.find(x=>x.id===o.id);return m?{id:o.id,no:o.no,customerId:o.customerId,delivery:o.delivery,lines:o.lines,status:m.status,when:o.receivedAt}:null}).filter(Boolean);
+  let rows=local.concat(srv);
+  if(f==='pending')rows=rows.filter(r=>r.status==='closed');
+  if(f==='sent')rows=rows.filter(r=>r.status!=='closed');
+  const n=local.length;
+  return '<div class="body gut" style="overflow:auto">'+
+   '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h1 style="font-size:22px;font-weight:600">Saját rendelések</h1><span class="muted small">elmúlt 30 nap · az állapotok a legutóbbi szinkron szerint</span><span style="flex:1"></span>'+
+   '<div class="ptabs" role="group" aria-label="Szűrő"><button data-act="ofilter" data-f="all" aria-pressed="'+(f==='all')+'">Mind</button><button data-act="ofilter" data-f="pending" aria-pressed="'+(f==='pending')+'">Lezárt ('+n+')</button><button data-act="ofilter" data-f="sent" aria-pressed="'+(f==='sent')+'">Beküldött</button></div></div>'+
+   '<div class="card olist"><div class="orow ohead" style="border-bottom:1px solid var(--line)"><span>Rendelésszám</span><span>Vevő</span><span>Kért szállítás</span><span class="r">Bruttó</span><span>Állapot</span></div>'+
+   (rows.length?rows.map(r=>{const c=cat().customers[r.customerId]||SV().customers[r.customerId];const st=STATUS[r.status];
+     return '<div class="orow" role="button" tabindex="0" data-act="open-order" data-id="'+r.id+'"><span class="ono mono'+(r.local?' local':'')+'">'+esc(r.no||'')+'</span>'+
+     '<span style="display:flex;flex-direction:column;min-width:0"><b style="font-weight:500">'+esc(c?c.name:r.customerId)+'</b><span class="small muted">'+r.lines.length+' sor · '+(r.local?'lezárva '+rel(r.when):'beküldve '+rel(r.when))+'</span></span>'+
+     '<span class="hide-s">'+esc(fmtDate(r.delivery))+'</span><span class="r hide-s" style="font-weight:600">'+ft(totals(r.lines).gross)+'</span>'+
+     '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-start"><span class="chip '+st.c+'">'+st.l+'</span>'+(r.local?'':'<button class="btn sm" data-act="resend" data-id="'+r.id+'">'+I.sync+' Újraküldés</button>')+'</span></div>'}).join(''):'<div class="empty">Nincs ilyen rendelés.</div>')+
+   '</div></div>';
+}
+
+/* ----- modálisok ----- */
+function modalView(){
+  const m=S.ui.modal;if(!m)return '';
+  let inner='';
+  if(m.kind==='cust'){
+    const q=(m.q||'').toLowerCase(), d=draft();
+    inner='<h2 id="mt">Vevő kiválasztása</h2><label class="search">'+I.search+'<input id="csearch" type="search" data-input="csearch" placeholder="Név, azonosító vagy település" value="'+esc(m.q||'')+'" aria-label="Vevő keresése" data-autofocus></label>'+
+      '<div class="pick" id="clist">'+custList(q,d.customerId)+'</div><div class="acts"><button class="btn" data-act="close">Mégse</button></div>';
+  }
+  if(m.kind==='price'){
+    const l=draft().lines[m.i], u=me(), listG=grossOf(l.listNet,l.vat);
+    const chips=u.po==='limited'?[5,u.bp/100]:[5,10,25];
+    inner='<div><h2 id="mt">Ár módosítása</h2><span class="muted">'+esc(l.name)+' · '+esc(l.pid)+'</span></div>'+
+      '<div class="kv"><div><span>Listaár (bruttó)</span><b>'+ft(listG)+'</b></div><div><span>Jogosultságod</span><b style="font-size:15px">'+(u.po==='limited'?'legfeljebb '+pctTxt(u.bp)+'% kedvezmény':'szabad ármódosítás')+'</b></div></div>'+
+      '<div class="field"><label for="pg">Új bruttó egységár (Ft)</label><input class="input" id="pg" inputmode="numeric" data-input="pg" value="'+esc(m.g)+'" style="height:60px;font-size:24px;font-weight:600"></div>'+
+      '<div class="chips">'+[...new Set(chips)].map(p=>'<button data-act="pchip" data-p="'+p+'">−'+String(p).replace('.',',')+'% · '+ft(chipGross(l,p))+'</button>').join('')+'<button data-act="pchip" data-p="0">Vissza a listaárhoz</button></div>'+
+      '<div class="field"><label for="preason">Indoklás *</label><textarea class="input" id="preason" rows="2" data-input="preason" placeholder="Például: törzsvásárlói kedvezmény">'+esc(m.reason)+'</textarea></div>'+
+      '<div id="perr">'+priceErr()+'</div>'+
+      (m.confirm?'<div class="note info" role="alert" style="flex-direction:column;gap:12px;align-items:stretch"><b style="font-size:17px">Biztosan módosítod '+ft(grossOf(l.unitNet,l.vat))+'-ról '+ft(m.confirm)+'-ra?</b><div class="acts" style="justify-content:flex-start"><button class="btn" data-act="price-back">Vissza</button><button class="btn primary" data-act="price-apply">Igen, módosítom</button></div></div>'
+      :'<div class="acts"><button class="btn" data-act="close">Mégse</button><button class="btn primary" data-act="price-save">Ár mentése</button></div>');
+  }
+  if(m.kind==='order'){
+    const o=findOrderForTablet(m.id);if(!o){S.ui.modal=null;return ''}
+    const c=cat().customers[o.customerId]||SV().customers[o.customerId], st=STATUS[o.status];
+    inner='<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><h2 id="mt">'+(o.no?esc(o.no):'Lezárt rendelés')+'</h2><span class="chip '+st.c+'">'+st.l+'</span></div>'+
+      '<div class="kv"><div><span>Vevő</span><b style="font-size:15px">'+esc(c?c.name:'')+'</b></div><div><span>Kért szállítás</span><b style="font-size:15px">'+esc(fmtDate(o.delivery,true))+'</b></div></div>'+
+      (o.status==='closed'?'<div class="note info">'+I.up+'<span>A rendelés le van zárva, de még nincs elküldve. Küldés előtt módosítható; a rendelésszám nem változik.</span></div>':'')+
+      (o.status==='received'?'<div class="note info">'+I.clock+'<span>Beérkezett a szerverre, a Pegazusnak átadás folyamatban (a legutóbbi szinkron szerint).</span></div>':'')+
+      (o.status==='exported'?'<div class="note info">'+I.check+'<span>Átadva a Pegazusnak. Ha kérdés van vele, az iroda keres. Lemondás vagy módosítás: telefonon az irodánál.</span></div>':'')+
+      (o.status==='error'?'<div class="note warn">'+I.warn+'<span>Az átadás a Pegazusnak hibára futott; a rendszer magától újrapróbálja, neked nincs teendőd. Ha az iroda kéri, újraküldheted.</span></div>':'')+
+      (o.resendCount?'<p class="muted small" style="margin:0">Újraküldve '+o.resendCount+' alkalommal, ugyanazzal a számmal.</p>':'')+
+      '<div class="mlines">'+o.lines.map(l=>'<div><span>'+l.qty+' × '+(l.type==='package'?'<span class="tag">Csomag</span> ':'')+esc(l.name)+(l.type==='product'&&l.unitNet!==l.listNet?' <span class="chip sq warn">módosított ár</span>':'')+'</span><b>'+ft(lineGross(l))+'</b></div>').join('')+'<div><span>Bruttó végösszeg</span><b>'+ft(totals(o.lines).gross)+'</b></div></div>'+
+      (o.note?'<p class="muted" style="margin:0">Megjegyzés a vevőhöz: '+esc(o.note)+'</p>':'')+
+      (o.writerNote?'<div class="field"><span class="lbl">Megjegyzés a kiírónak</span><p class="wnote">'+esc(o.writerNote)+'</p></div>':'')+
+      '<div class="acts"><button class="btn" data-act="close">Bezárás</button>'+(o.status==='closed'?'<button class="btn" data-act="edit-closed" data-id="'+o.id+'">Módosítás</button><button class="btn primary" data-act="send-one" data-id="'+o.id+'">'+I.up+' Küldés</button>':'<button class="btn" data-act="resend" data-id="'+o.id+'">'+I.sync+' Újraküldés</button>')+'</div>';
+  }
+  if(m.kind==='close'){
+    const d=draft(), c=cat().customers[d.customerId], tt=totals(d.lines);
+    inner='<h2 id="mt">Lezárod a rendelést?</h2>'+
+      '<div class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><span>Vevő</span><b style="font-size:15px">'+esc(c.name)+'</b><span>'+esc(c.addr)+'</span></div><div><span>Kért szállítás</span><b style="font-size:15px">'+esc(fmtDate(d.delivery,true))+'</b></div>'+
+      '<div><span>Tételek</span><b>'+d.lines.length+' sor · '+lineCount(d.lines)+' egység</b></div><div><span>Bruttó végösszeg</span><b>'+ft(tt.gross)+'</b><span>nettó '+ftNet(tt.net)+'</span></div></div>'+
+      '<div class="mlines">'+d.lines.map(l=>'<div><span>'+l.qty+' × '+(l.type==='package'?'<span class="tag">Csomag</span> ':'')+esc(l.name)+'</span><b>'+ft(lineGross(l))+'</b></div>').join('')+'</div>'+
+      (d.note?'<p class="muted" style="margin:0">Megjegyzés a vevőhöz: '+esc(d.note)+'</p>':'')+
+      '<div class="field"><label for="cnote">Megjegyzés a kiírónak</label><textarea class="input" id="cnote" rows="3" maxlength="1000" data-input="wn" placeholder="Például: délelőtt 10 előtt telefonáljon a vevőnek">'+esc(d.writerNote)+'</textarea><span class="cnt" id="wncnt">'+(1000-d.writerNote.length)+' karakter maradt</span></div>'+
+      '<p class="muted small" style="margin:0">'+(d.orderNo?'Rendelésszám: <b class="mono">'+esc(d.orderNo)+'</b> (nem változik). ':'Lezáráskor rendelésszámot kap: '+esc(T().tabletNo+'-'+dayKey(now()))+'-NNN. ')+'A lezárt rendelés a tableten marad. Elküldeni a Küldés menüben tudod; addig módosítható.</p>'+
+      '<div class="acts"><button class="btn" data-act="close">Vissza</button><button class="btn cta" data-act="close-confirm">Lezárás</button></div>';
+  }
+  if(m.kind==='wnote'){
+    const d=draft();
+    inner='<div><h2 id="mt">Megjegyzés a kiírónak</h2><span class="muted">Belső információ a rendelést feldolgozó kollégának. A vevő nem látja.</span></div>'+
+      '<div class="field"><label for="wnta" class="lbl">Megjegyzés</label><textarea class="input" id="wnta" rows="7" maxlength="1000" data-input="wn" data-autofocus placeholder="Például: a vevő kéri, hogy a raklapos árut külön szállítsuk">'+esc(d.writerNote)+'</textarea><span class="cnt" id="wncnt">'+(1000-d.writerNote.length)+' karakter maradt</span></div>'+
+      '<div class="acts">'+(d.writerNote?'<button class="btn danger" data-act="wnote-clear">Törlés</button>':'')+'<button class="btn primary" data-act="close">Kész</button></div>';
+  }
+  if(m.kind==='admin'){
+    /* Beállítások rendszergazda-PIN-nel (D-0XX+78): tabletszám (+75); minden későbbi tablet-beállítás ide kerül */
+    const t=T(), sq=t.orderSeq, er=m.err?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(m.err)+'</span></div>':'';
+    inner=!m.ok?
+      '<div><h2 id="mt">Beállítások</h2><span class="muted">Rendszergazdai belépés</span></div>'+
+      '<div class="field"><label for="apin">Rendszergazda-PIN</label><input class="input" id="apin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-autofocus style="letter-spacing:.3em"></div>'+er+
+      '<div class="acts"><button class="btn" data-act="close">Mégse</button><button class="btn primary" data-act="admin-pin">Belépés</button></div>'
+      :
+      '<div><h2 id="mt">Beállítások</h2><span class="muted">Rendszergazda · a tablet helyi beállításai</span></div>'+
+      '<div class="field"><label for="atn">Tabletszám (01–99)</label><input class="input" id="atn" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="'+esc(t.tabletNo||'')+'" style="width:120px;font-size:20px;font-weight:600"></div>'+
+      '<div class="kv"><div><span>Mai utolsó kiadott sorszám</span><b class="mono">'+(sq&&sq.day===dayKey(now())?String(sq.seq).padStart(3,'0'):'–')+'</b></div><div><span>Verzió</span><b>v1.1</b></div></div>'+
+      '<div class="note warn">'+I.warn+'<span>A tabletszám módosítása a már lezárt rendelések számát nem érinti. Két tablet ne kapja ugyanazt a számot.</span></div>'+er+
+      '<div class="acts"><button class="btn" data-act="close">Mégse</button><button class="btn primary" data-act="admin-save">Mentés</button></div>';
+  }
+  if(m.kind==='qty0'){
+    const l=draft().lines[m.i];
+    inner='<h2 id="mt">Törlöd a tételt?</h2><p style="margin:0">A(z) <b>'+esc(l.name)+'</b> mennyisége 0 vagy üres lett.</p>'+
+      '<div class="acts"><button class="btn" data-act="close">Mégse, marad '+l.qty+'</button><button class="btn danger" data-act="qty-del" data-i="'+m.i+'">Tétel törlése</button></div>';
+  }
+  if(m.kind==='qtybig'){
+    const l=draft().lines[m.i];
+    inner='<h2 id="mt">Biztosan '+huInt.format(m.v)+' '+(l.type==='package'?'csomag':'egység')+'?</h2><p style="margin:0">A(z) <b>'+esc(l.name)+'</b> mennyisége szokatlanul nagy ('+huInt.format(S.settings.qtyWarn)+' fölött). Ellenőrizd, nem elütés-e.</p>'+
+      '<div class="acts"><button class="btn" data-act="close">Javítom</button><button class="btn primary" data-act="qty-ok">Igen, '+huInt.format(m.v)+'</button></div>';
+  }
+  if(m.kind==='reopen'){
+    inner='<h2 id="mt">Elveted a félkész rendelést?</h2><p style="margin:0">Az „Új rendelés” képernyőn van egy félkész rendelés. Ha most módosítod a lezárt rendelést, a félkész rendelés elvész.</p>'+
+      '<div class="acts"><button class="btn" data-act="close">Mégse</button><button class="btn danger" data-act="reopen-confirm" data-id="'+m.id+'">Félkész elvetése, módosítás</button></div>';
+  }
+  if(m.kind==='txt'){
+    inner='<div><h2 id="mt">STATUSZ.TXT</h2><span class="muted">A rendszer ugyanezt a riportot a \\TTXML\\STATUSZ.TXT fájlba is kiírja (CRLF; kódolás: CP852 vagy UTF-8 – nyitott kérdés), percenként frissítve.</span></div>'+
+      '<pre class="txt">'+esc(reportText())+'</pre><div class="acts"><button class="btn" data-act="close">Bezárás</button></div>';
+    return '<div class="modal-back" data-act="backdrop"><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="mt">'+inner+'</div></div>';
+  }
+  if(m.kind==='prev'){
+    const d=draft(), c=cat().customers[d.customerId];
+    let body;
+    if(!S.online)body='<div class="note warn">'+I.wifioff+'<span>Az előző rendelés csak internetkapcsolattal tekinthető meg.</span></div>';
+    else{
+      const list=SV().orders.filter(o=>o.customerId===d.customerId).sort((a,b)=>b.receivedAt-a.receivedAt).slice(0,5);
+      body=list.length?'<div style="display:flex;flex-direction:column;gap:10px">'+list.map((o,ix)=>{const st=STATUS[o.status],u=SV().users[o.user];
+        return '<details class="prev"'+(ix===0?' open':'')+'><summary><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b>'+esc(fmtDate(dstr(o.receivedAt)))+' · '+esc(o.no)+'</b><span class="small muted">'+esc(u?u.name:o.user)+' · '+o.lines.length+' sor</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b>'+ft(totals(o.lines).gross)+'</b><span class="chip sq '+st.c+'">'+st.l+'</span></span></summary>'+
+          '<div class="mlines prevlines">'+o.lines.map(l=>'<div><span>'+l.qty+' × '+(l.type==='package'?'<span class="tag">Csomag</span> ':'')+esc(l.name)+'</span><b>'+ft(lineGross(l))+'</b></div>').join('')+'</div></details>'}).join('')+'</div>'
+        :'<div class="empty">Ennek a vevőnek még nincs tableten rögzített rendelése.</div>';
+    }
+    inner='<div><h2 id="mt">Előző rendelések</h2><span class="muted">'+esc(c?c.name:'')+' · utolsó 5, tableten rögzített rendelés</span></div>'+body+'<div class="acts"><button class="btn" data-act="close">Bezárás</button></div>';
+  }
+  return '<div class="modal-back" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">'+inner+'</div></div>';
+}
+function custList(q,sel){
+  const cs=Object.values(cat().customers).filter(c=>c.active&&(!q||(c.name+' '+c.id+' '+c.addr).toLowerCase().includes(q)));
+  if(!cs.length)return '<div class="empty">Nincs találat.</div>';
+  return cs.map(c=>'<button data-act="pick-cust" data-id="'+c.id+'" aria-pressed="'+(c.id===sel)+'"><b style="font-weight:600">'+esc(c.name)+'</b><span class="small muted">'+esc(c.addr)+' · '+c.id+'</span></button>').join('');
+}
+function findOrderForTablet(id){
+  const t=T(), lo=t.outbox.find(o=>o.id===id);
+  if(lo)return {id:lo.id,no:lo.orderNo,customerId:lo.customerId,delivery:lo.delivery,lines:lo.lines,note:lo.note,writerNote:lo.writerNote||'',status:'closed',closedAt:lo.closedAt};
+  const so=SV().orders.find(o=>o.id===id), m=t.myOrders.find(x=>x.id===id);
+  if(!so||!m)return null;
+  return {id:so.id,resendCount:so.resendCount||0,no:so.no,customerId:so.customerId,delivery:so.delivery,lines:so.lines,note:so.note,writerNote:so.writerNote||'',status:m.status};
+}
+function pricePreviewLine(){
+  const m=S.ui.modal, l=draft().lines[m.i];
+  const g=parseInt(String(m.g).replace(/\D/g,''),10);
+  const unitNet=isNaN(g)?NaN:(g===grossOf(l.listNet,l.vat)?l.listNet:netFromGross(g,l.vat));
+  return Object.assign({},l,{unitNet,reason:m.reason});
+}
+function priceErr(){
+  const m=S.ui.modal;if(!m||!m.touched)return '';
+  const pl=pricePreviewLine();
+  const e=isNaN(pl.unitNet)?'Adj meg egy egész összeget.':checkPrice(pl,me());
+  return e?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(e)+'</span></div>':'<div class="chip ok" style="padding:8px 12px">'+I.check+' Az ár megadható</div>';
+}
+
+/* ----- státuszriport (D-0XX+62): csak olvasható, belépés nélkül, belső hálózaton ----- */
+function lvOf(ms){if(!ms)return ['bad','még nem volt'];const m=(now()-ms)/MIN;return [m<S.settings.green?'ok':m<S.settings.yellow?'warn':'bad',hhmm(ms)+' · '+ago(ms)]}
+function lastSubmit(u){const o=SV().orders.find(x=>x.user===u);return o?o.receivedAt:null}
+function acctOf(x){return !x.active?['bad','Letiltva']:!x.pin?['warn','PIN-re vár']:['ok','Aktív']}
+function rightOf(x){return x.po==='limited'?'korlátozott, max. '+pctTxt(x.bp)+'%':PO_L[x.po]}
+function reportData(){
+  const sv=SV(), today=dstr(now()), tod=sv.orders.filter(o=>dstr(o.receivedAt)===today);
+  return {sv,tod,errs:sv.orders.filter(o=>o.status==='error'),miss:missingNos(),flagged:tod.filter(o=>o.flags.length).length,last:sv.rn.files[0],reps:Object.values(sv.users).sort((a,b)=>(b.active-a.active)||a.name.localeCompare(b.name,'hu'))};
+}
+function reportView(){
+  const {sv,tod,errs,miss,flagged,last,reps}=reportData(), s=S.settings;
+  return '<div class="report"><main class="amain gut">'+
+   '<div class="rhead"><div class="logo-pill"><img src="'+LOGO_TT+'" alt="Tisza-Trade Kft."></div>'+
+     '<div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><h1>Rendelésfelvétel · Státusz</h1><span class="muted">'+esc(S.site)+' telephely · frissítve '+hhmm(now())+'</span></div>'+
+     '<span class="chip mut ro">'+I.lock+' Csak olvasható</span><button class="btn sm" data-act="txt">STATUSZ.TXT megtekintése</button></div>'+
+   '<div class="note info">'+I.wifi+'<span>A belső hálózatról, belépés nélkül érhető el (http). A rendelésekről és a felhasználókról a Pegazusban döntenek; itt semmi nem módosítható.</span></div>'+
+
+   '<section class="rsec" aria-labelledby="h-imp"><h2 id="h-imp">Adatátvétel a Pegazusból</h2>'+
+   '<div class="tbl tbl-imp"><div class="tbl-in"><div class="tr th g-imp"><span>Adat</span><span>Utolsó fájl</span><span>Feldolgozva</span><span class="r">Rekord</span><span>Megjegyzés</span><span>Eredmény</span></div>'+
+   FTYPES.map(([k,l])=>{const f=sv.files[k];return '<div class="tr g-imp"><span><b style="font-weight:600">'+l+'</b> <span class="muted mono">'+k+'</span></span><span class="mono">'+k+pad6(f.seq)+'.XML</span><span>'+esc(hhmm(f.at)+' · '+ago(f.at))+'</span><span class="r">'+huInt.format(f.rows)+'</span><span class="muted small">'+esc(f.note||'')+'</span><span><span class="chip sq ok">Rendben</span></span></div>'}).join('')+
+   '</div></div>'+
+   '<div class="panel" style="gap:8px"><h2 style="font-size:15px">Hibás fájlok (\\TTXML\\HIBA\\)</h2>'+
+   (sv.errors.length?'<ul class="errlist">'+sv.errors.slice(0,10).map(e=>'<li><span class="chip sq bad">Hiba</span><span class="mono">'+esc(e.file)+'</span><span class="muted small">'+esc(hhmm(e.at)+' · '+ago(e.at))+'</span><span>'+esc(e.msg)+'</span></li>').join('')+'</ul>':'<span class="muted">Nincs hibás fájl.</span>')+
+   '</div></section>'+
+
+   '<section class="rsec" aria-labelledby="h-exp"><h2 id="h-exp">Rendelések a Pegazusnak</h2><div class="kpis">'+
+    '<div class="kpi"><span>Ma beérkezett</span><b>'+tod.length+'</b><span>'+tod.filter(o=>o.status==='exported').length+' átadva'+(flagged?' · '+flagged+' jelzéssel (a rendelés XML-jében)':'')+'</span></div>'+
+    '<div class="kpi"><span>Utolsó RN fájl</span><b class="mono" style="font-size:20px">'+(last?esc(last.file):'–')+'</b><span>'+(last?esc(hhmm(last.at)+' · '+ago(last.at)+' · '+last.count+' rendelés'):'még nem volt')+'</span></div>'+
+    '<div class="kpi'+(errs.length?' hot':'')+'"><span>Exporthiba</span><b>'+errs.length+'</b><span>'+(errs.length?esc(errs[0].exportError+' · újrapróbálás '+s.exportRetryMin+' percenként'):'nincs')+'</span></div>'+
+   '</div></section>'+
+
+   '<section class="rsec" aria-labelledby="h-miss"><h2 id="h-miss">Hiányzó rendelésszámok</h2>'+
+   '<span class="muted small">Az elmúlt 7 nap, tabletenként és naponként: a legnagyobb beérkezett sorszám alatti, be nem érkezett számok. „A tableten vár”: a tablet szinkronkor jelentette, hogy lezárva, küldésre vár. „Ismeretlen”: egy tablet sem jelentette (például törölt tárhely vagy elveszett tablet).</span>'+
+   '<div class="panel" style="gap:8px">'+(miss.length?'<ul class="errlist">'+miss.map(m=>'<li><span class="mono">'+esc(m.no)+'</span>'+(m.user?'<span class="chip sq warn">A tableten vár</span><span class="muted small">'+esc(m.user.name)+' · jelentve '+esc(hhmm(m.user.closed.at))+'</span>':'<span class="chip sq bad">Ismeretlen</span>')+'</li>').join('')+'</ul>':'<span class="muted">Nincs hiányzó szám.</span>')+'</div>'+
+   (errs.length?'<div class="panel" style="gap:8px"><h2 style="font-size:15px">Exporthibás rendelések</h2><ul class="errlist">'+errs.map(o=>'<li><span class="chip sq bad">Exporthiba</span><span class="mono">'+esc(o.no)+'</span><span>'+esc(o.exportError||'')+'</span><span class="muted small">következő próbálkozás '+esc(hhmm(o.nextTry))+'</span></li>').join('')+'</ul></div>':'')+
+   '</section>'+
+   '<section class="rsec" aria-labelledby="h-reps"><h2 id="h-reps">Képviselők</h2>'+
+   '<span class="muted small">A felhasználókat és a PIN-t a Pegazus adja (FH fájl), itt nem szerkeszthetők. PIN nélkül a képviselő nem tud belépni („PIN-re vár”).</span>'+
+   '<div class="tbl tbl-reps"><div class="tbl-in"><div class="tr th g-reps"><span>Képviselő</span><span>Árjog</span><span>Fiók</span><span>Utolsó teljes szinkron</span><span>Lezárt, el nem küldött</span><span>Utolsó beküldés</span></div>'+
+   reps.map(x=>{const [lc,lt]=x.active?lvOf(x.lastSync):['mut','–'], [ac,at]=acctOf(x), ls=lastSubmit(x.u), cl=x.closed;
+     const ccell=!x.active||!cl?'<span class="muted">–</span>':cl.n?'<span class="chip sq '+(cl.old?'bad':'warn')+'">'+cl.n+' db'+(cl.old?' · '+cl.old+' régi':'')+'</span> <span class="small muted">jelentve '+esc(hhmm(cl.at))+'</span>':'<span class="muted">0</span> <span class="small muted">jelentve '+esc(hhmm(cl.at))+'</span>';
+     return '<div class="tr g-reps"'+(x.active?'':' style="color:var(--fg-2)"')+'><span style="display:flex;flex-direction:column"><b style="font-weight:600">'+esc(x.name)+'</b><span class="small muted">'+esc(x.u)+'</span></span><span>'+esc(rightOf(x))+'</span><span><span class="chip sq '+ac+'">'+at+'</span></span><span>'+(x.active?'<span class="chip sq '+lc+'"><span class="dot" aria-hidden="true"></span>'+esc(lt)+'</span>':'–')+'</span><span>'+ccell+'</span><span class="muted">'+(ls?esc(rel(ls)):'–')+'</span></div>'}).join('')+
+   '</div></div></section>'+
+
+   '<section class="rsec" aria-labelledby="h-set"><h2 id="h-set">Beállítások</h2><span class="muted small">A konfigurációs fájlból (a NAS-on); a felületen nem módosíthatók.</span><div class="kpis">'+
+    [['Színjelzés: zöld / sárga határ',s.green+' / '+s.yellow+' perc'],['Tablet automatikus szinkron',s.tabletSync+' perc'],['Pegazus-fájlok ellenőrzése',s.importMin+' perc'],['Offline bejelentkezés',s.tokenDays+' nap'],['Exportújrapróbálás hiba esetén',s.exportRetryMin+' perc'],['Legkorábbi kért szállítás',s.deliveryMin+' nap múlva'],['Figyelmeztetés el nem küldött lezárt rendelésre',s.closedWarnDays+' nap után'],['Figyelmeztetés nagy mennyiségre',huInt.format(s.qtyWarn)+' felett']]
+     .map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b style="font-size:18px">'+esc(v)+'</b></div>').join('')+
+   '</div></section>'+
+   '<div class="dev" style="justify-content:flex-end"><span>Fejlesztő: Canup Bt. · v1.1</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+  '</main></div>';
+}
+function reportText(){
+  const {sv,tod,errs,miss,flagged,last,reps}=reportData(), d=new Date(now());
+  const P=(x,n)=>{x=String(x);return x.length>=n?x.slice(0,n-1)+' ':x+' '.repeat(n-x.length)}, L=(x,n)=>{x=String(x);return x.length>=n?x:' '.repeat(n-x.length)+x};
+  const ts=ms=>ms?dstr(ms)+' '+hhmm(ms):'-';
+  const out=['TT RENDELESFELVETEL - STATUSZ   '+S.site+' telephely','Keszult: '+ts(now()),'',
+    'ADATATVETEL A PEGAZUSBOL',P('Adat',14)+P('Utolso fajl',15)+P('Feldolgozva',18)+L('Rekord',7)+'  Megjegyzes'];
+  FTYPES.forEach(([k,l])=>{const f=sv.files[k];out.push(P(k+' '+l,14)+P(k+pad6(f.seq)+'.XML',15)+P(ts(f.at),18)+L(f.rows,7)+'  '+(f.note||''))});
+  out.push('Hibas fajlok (\\TTXML\\HIBA\\): '+(sv.errors.length?sv.errors.length:'nincs'));
+  sv.errors.slice(0,10).forEach(e=>out.push('  '+e.file+'  '+ts(e.at)+'  '+e.msg));
+  out.push('','RENDELESEK A PEGAZUSNAK','Ma beerkezett rendeles: '+tod.length+(flagged?' ('+flagged+' jelzessel)':''),
+    'Utolso RN fajl: '+(last?last.file+'  '+ts(last.at)+'  '+last.count+' rendeles':'-'),'Exporthiba: '+(errs.length?errs.length+' db: '+errs.map(o=>o.no).join(', ')+' (ujraprobalas '+S.settings.exportRetryMin+' percenkent)':'nincs'),'',
+    'HIANYZO RENDELESSZAMOK (7 nap)',...(miss.length?miss.map(m=>'  '+m.no+'  '+(m.user?'tableten var ('+m.user.u+')':'ismeretlen')):['  nincs']),'',
+    'KEPVISELOK',P('Felhasznalo',16)+P('Nev',18)+P('Fiok',17)+P('Utolso szinkron',24)+P('Lezart',12)+'Utolso bekuldes');
+  reps.forEach(x=>{const lv=x.active?lvOf(x.lastSync)[0]:'',col={ok:'ZOLD',warn:'SARGA',bad:'PIROS'}[lv]||'', cl=x.closed;
+    out.push(P(x.u,16)+P(x.name,18)+P(acctOf(x)[1],17)+P(x.active?(col+' '+(x.lastSync?ts(x.lastSync):'meg nem volt')):'-',24)+P(x.active&&cl?cl.n+(cl.old?' ('+cl.old+' regi)':''):'-',12)+ts(lastSubmit(x.u)))});
+  /* a fejlécek ékezet nélküliek; a fájl kódolása (CP852 vagy UTF-8) nyitott kérdés */
+  return out.join('\n');
+}
+
+/* ---------- műveletek ---------- */
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true},3200)}
+
+const A={
+  'demo-toggle'(){S.demoOpen=!S.demoOpen},
+  view(d){S.view=d.v;S.ui.modal=null},
+  net(){S.online=!S.online;if(S.online){setTimeout(()=>doSync(false),300)}toast(S.online?'Online: a kapcsolat helyreállt':'Offline: a tablet helyben dolgozik tovább')},
+  time(d){S.offsetMs=(S.offsetMs||0)+(+d.m)*MIN;toast('Idő előretekerve: +'+(+d.m>=1440?'1 nap':'1 óra'))},
+  import(){
+    const sv=SV();
+    const ids=['Napraforgó-étolaj 1 l','Kristálycukor 1 kg'].map(n=>Object.values(sv.products).find(p=>p.name===n).id);
+    ids.forEach(id=>{const p=sv.products[id];const g=grossOf(p.net,p.vat)+50;p.net=netFromGross(g,p.vat);p.purchase=Math.round(p.net*0.8)});
+    Object.values(sv.products).forEach(p=>{p.stock=Math.max(0,p.stock+Math.round((Math.random()-.55)*12))});
+    sv.ver.products++;sv.ver.stock++;sv.imported.products=now();sv.imported.stock=now();
+    const np=Object.keys(sv.products).length;
+    Object.assign(sv.files.CK,{seq:sv.files.CK.seq+1,at:now(),rows:np,note:'2 módosult'});
+    Object.assign(sv.files.KS,{seq:sv.files.KS.seq+1,at:now(),rows:np,note:''});
+    toast('Pegazus-import: az étolaj és a cukor ára 50 Ft-tal nőtt, a készlet frissült');
+  },
+  reset(){if(!resetArmed){resetArmed=true;setTimeout(()=>{resetArmed=false;render()},3000);return}resetArmed=false;const keep={view:S.view,demoOpen:S.demoOpen};S=seed();Object.assign(S,keep);toast('A prototípus alaphelyzetbe állt')},
+  fh(){
+    /* a Pegazus új PIN-t ad: a tablet a következő szinkronnál kijelentkeztet (D-0XX+71) */
+    const sv=SV(), u=sv.users['kovacs.peter'];let p;do{p=String(1000+Math.floor(Math.random()*9000))}while(p===u.pin);
+    Object.assign(u,{pin:p,tv:u.tv+1});
+    Object.assign(sv.files.FH,{seq:sv.files.FH.seq+1,at:now(),rows:Object.keys(sv.users).length,note:'1 új PIN'});
+    toast('FH-import: Kovács Péter új PIN-t kapott ('+p+'). A tablet a következő szinkronnál kijelentkeztet.')},
+  exportfail(){S.exportFail=!S.exportFail;
+    toast(S.exportFail?'Exporthiba: a \\TTXML\\ mappa nem írható. Az új rendelések Exporthiba állapotba kerülnek.':'Az exporthiba megszűnt. A rendszer '+S.settings.exportRetryMin+' percen belül újrapróbálja (vagy tekerd előre az időt).')},
+  reinstall(){
+    /* újratelepítés: a helyi adatok elvesznek; a szerver a következő szinkronnál megadja a mai legnagyobb sorszámot */
+    const t=T(), lost=t.outbox.length, sv=SV();
+    S.tablet={catalog:clone({products:sv.products,packages:sv.packages,customers:sv.customers}),ver:clone(sv.ver),stockImported:sv.imported.stock,
+      lastSyncOk:null,lastSyncAttempt:null,lastSyncError:null,outbox:[],myOrders:[],known:{},session:null,tabletNo:null,orderSeq:null};
+    S.ui.draft=null;S.ui.modal=null;S.ui.tab='new';S.ui.setupErr='';S.view='tablet';
+    toast('Újratelepítés: a tablet helyi adatai törlődtek'+(lost?' ('+lost+' lezárt, el nem küldött rendelés elveszett)':'')+'. Add meg a tabletszámot.')},
+  admin(){S.ui.modal={kind:'admin',ok:false,err:''}},
+  'admin-pin'(){const m=S.ui.modal, el=document.getElementById('apin'), v=el?el.value.trim():'';
+    if(v===ADMIN_PIN){m.ok=true;m.err=''}else m.err='Hibás rendszergazda-PIN.'},
+  'admin-save'(){const m=S.ui.modal, t=T(), el=document.getElementById('atn'), v=el?el.value.trim():'';
+    if(!/^[0-9]{2}$/.test(v)||v==='00'){m.err='A tabletszám 01–99 lehet (két számjegy, például 01).';return}
+    S.ui.modal=null;if(v===t.tabletNo)return;
+    t.tabletNo=v;t.orderSeq=null;toast('Tabletszám: '+v+'. A mai sorszám a következő szinkronnál igazodik.');
+    if(t.session&&S.online)setTimeout(()=>doSync(false),300)},
+  resend(d){
+    /* újraküldés ugyanazzal az azonosítóval és számmal; a következő RN fájlba újra bekerül (D-0XX+69) */
+    const t=T(), so=SV().orders.find(o=>o.id===d.id), m=t.myOrders.find(x=>x.id===d.id);if(!so||!m)return;
+    if(!S.online){toast('Nincs internetkapcsolat. Az újraküldéshez kapcsolat kell.');return}
+    so.resendCount=(so.resendCount||0)+1;so.status='received';so.history.push({s:'resent',at:now(),by:so.user});
+    m.status='received';S.ui.modal=null;scheduleExport();
+    toast('Újraküldve: '+so.no+'. A következő RN fájlba újra bekerül; a Pegazus a már ismert számot kihagyja.')},
+  'fill-user'(d){const x=SV().users[d.u];S.ui.loginUser=d.u;S.ui.loginErr='';S.ui.loginPin=x&&x.pin||''},
+  txt(){S.ui.modal={kind:'txt'}},
+  logout(){T().session=null;S.ui.modal=null;S.ui.tab='new';toast('Kijelentkeztél. A lezárt, el nem küldött rendelések megmaradtak.')},
+  tab(d){S.ui.tab=d.t;if(d.f)S.ui.ofilter=d.f;S.ui.orderErr=null},
+  sync(){doSync(true)},
+  ptab(d){S.ui.ptab=d.t},
+  'open-cust'(){S.ui.modal={kind:'cust',q:''}},
+  'pick-cust'(d){draft().customerId=d.id;S.ui.modal=null;if(S.ui.orderErr)delete S.ui.orderErr.customer},
+  close(){S.ui.modal=null},
+  backdrop(d,e){if(e.target.classList.contains('modal-back'))S.ui.modal=null;else return false},
+  'add-p'(d){const dr=draft(),p=cat().products[d.id];const ix=dr.lines.findIndex(l=>l.type==='product'&&l.pid===d.id);
+    if(ix>=0){const ex=dr.lines.splice(ix,1)[0];ex.qty++;dr.lines.unshift(ex)}else dr.lines.unshift({type:'product',pid:p.id,name:p.name,qty:1,listNet:p.net,unitNet:p.net,purchase:p.purchase,vat:p.vat,reason:''});
+    S.ui.flashOn=true;toast(p.name+' hozzáadva')},
+  'add-k'(d){const dr=draft(),c=cat(),k=c.packages[d.id];const ix=dr.lines.findIndex(l=>l.type==='package'&&l.kid===d.id);
+    S.ui.flashOn=true;
+    if(ix>=0){const ex=dr.lines.splice(ix,1)[0];ex.qty++;dr.lines.unshift(ex)}else dr.lines.unshift({type:'package',kid:k.id,name:k.name,qty:1,items:k.items.map(i=>({pid:i.pid,q:i.q,net:i.net,name:c.products[i.pid].name,vat:c.products[i.pid].vat}))});
+    toast(k.name+' hozzáadva')},
+  wnote(){S.ui.modal={kind:'wnote'}},
+  'wnote-clear'(){draft().writerNote='';S.ui.modal=null;toast('Megjegyzés törölve')},
+  'qty-del'(d){draft().lines.splice(+d.i,1);S.ui.modal=null},
+  'qty-ok'(){const m=S.ui.modal;draft().lines[m.i].qty=m.v;S.ui.modal=null},
+  qty(d){const l=draft().lines[+d.i];l.qty+=(+d.d);if(l.qty<=0)draft().lines.splice(+d.i,1)},
+  'open-price'(d){const l=draft().lines[+d.i];S.ui.modal={kind:'price',i:+d.i,g:String(grossOf(l.unitNet,l.vat)),reason:l.reason||'',touched:false}},
+  pchip(d){const m=S.ui.modal,l=draft().lines[m.i],listG=grossOf(l.listNet,l.vat);m.g=String(+d.p?chipGross(l,+d.p):listG);m.touched=true},
+  'price-save'(){const m=S.ui.modal;m.touched=true;const pl=pricePreviewLine();const e=isNaN(pl.unitNet)?'x':checkPrice(pl,me());if(e)return;
+    const l=draft().lines[m.i];if(pl.unitNet===l.unitNet){l.reason=l.unitNet===l.listNet?'':m.reason.trim();S.ui.modal=null;return}
+    m.confirm=grossOf(pl.unitNet,l.vat)},
+  'price-back'(){S.ui.modal.confirm=null},
+  'price-apply'(){const m=S.ui.modal,pl=pricePreviewLine(),l=draft().lines[m.i];if(checkPrice(pl,me())){m.confirm=null;return}
+    l.unitNet=pl.unitNet;l.reason=l.unitNet===l.listNet?'':m.reason.trim();S.ui.modal=null;toast('Ár módosítva')},
+  prev(){S.ui.modal={kind:'prev'}},
+  submit(){
+    const d=draft(), err={};
+    if(!d.customerId)err.customer=true;
+    if(!d.delivery||d.delivery<dstr(now()+S.settings.deliveryMin*DAY))err.delivery=true;
+    const bad=d.lines.map(l=>checkPrice(l,me())).find(Boolean);
+    if(!d.lines.length)err.msg='Adj hozzá legalább egy tételt.';
+    if(bad)err.msg='Egy tétel ára nem megfelelő: '+bad;
+    if(err.customer||err.delivery){err.msg=[err.customer?'Válassz vevőt.':'',err.delivery?'A kért szállítási dátum legkorábban '+fmtDate(dstr(now()+S.settings.deliveryMin*DAY))+' lehet.':'',err.msg||''].filter(Boolean).join(' ')}
+    if(err.msg){S.ui.orderErr=err;return}
+    S.ui.orderErr=null;S.ui.modal={kind:'close'};
+  },
+  'close-confirm'(){const d=draft();const o=clone(d);delete o.reopened;
+    /* rendelésszám az első lezáráskor; újranyitás és újbóli lezárás után sem változik (D-0XX+68) */
+    if(!o.orderNo){const no=nextOrderNo();if(!no){S.ui.modal=null;toast('Ma erről a tabletről nem adható ki több rendelésszám.');return}o.orderNo=no;o.recordedAt=now()}
+    T().outbox.push(Object.assign(o,{user:me().u,createdAt:d.createdAt||now(),closedAt:now()}));
+    S.ui.draft=newDraft();S.ui.modal=null;toast('Rendelés lezárva: '+o.orderNo+'. A Küldés menüben küldheted el.')},
+  'send-one'(d){
+    const t=T(),o=t.outbox.find(x=>x.id===d.id);if(!o)return;
+    if(!S.online){S.ui.modal=null;toast('Nincs kapcsolat. A rendelés lezárva marad, később elküldheted.');return}
+    const su=SV().users[t.session.u];if(!su||!su.active||su.tv!==t.session.tv){S.ui.modal=null;doSync(true);return}
+    const so=serverReceive(o);t.outbox=t.outbox.filter(x=>x.id!==o.id);
+    if(!t.myOrders.some(x=>x.id===so.id))t.myOrders.unshift({id:so.id,no:so.no,status:so.status});reportClosed(su);S.ui.modal=null;
+    toast('Elküldve: '+so.no+' · beérkezett a szerverre')},
+  'edit-closed'(d){const dr=S.ui.draft;
+    if(dr&&(dr.lines.length||dr.customerId)){S.ui.modal={kind:'reopen',id:d.id};return}
+    A['reopen-confirm'](d)},
+  'reopen-confirm'(d){const t=T(),o=t.outbox.find(x=>x.id===d.id);if(!o)return;
+    t.outbox=t.outbox.filter(x=>x.id!==o.id);
+    S.ui.draft={id:o.id,customerId:o.customerId,delivery:o.delivery,note:o.note,writerNote:o.writerNote||'',lines:o.lines,createdAt:o.createdAt,orderNo:o.orderNo,recordedAt:o.recordedAt,reopened:true};
+    S.ui.modal=null;S.ui.tab='new';toast('A rendelés visszakerült piszkozatba. Módosítás után zárd le újra.')},
+  ofilter(d){S.ui.ofilter=d.f},
+  'open-order'(d){S.ui.modal={kind:'order',id:d.id}},
+};
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const fn=A[t.dataset.act];if(!fn)return;
+  if(fn(t.dataset,e)===false)return;
+  e.preventDefault();save();render();
+});
+document.addEventListener('submit',e=>{
+  if(e.target.dataset.form==='setup'){
+    /* első indítás: tabletszám (D-0XX+75) */
+    e.preventDefault();const v=(e.target.tn.value||'').trim();
+    if(!/^[0-9]{2}$/.test(v)||v==='00')S.ui.setupErr='A tabletszám 01–99 lehet (két számjegy, például 01).';
+    else{T().tabletNo=v;T().orderSeq=null;S.ui.setupErr='';toast('Tabletszám beállítva: '+v)}
+    save();render();return;
+  }
+  if(e.target.dataset.form!=='login')return;e.preventDefault();
+  const f=e.target, u=(f.u.value||'').trim().toLowerCase(), p=(f.p.value||'').trim(), sv=SV(), t=T(), x=sv.users[u];
+  S.ui.loginUser=u;S.ui.loginPin='';S.ui.loginErr='';
+  /* belépés felhasználónévvel és PIN-nel (D-0XX+71); a PIN-t a Pegazus adja, próbálkozáskorlát nincs */
+  if(!/^[0-9]{4,6}$/.test(p))S.ui.loginErr='A PIN 4–6 számjegy.';
+  else if(S.online){
+    if(!x)S.ui.loginErr='Hibás felhasználónév vagy PIN.';
+    else if(!x.active)S.ui.loginErr='A fiók le van tiltva. Fordulj az irodához.';
+    else if(!x.pin)S.ui.loginErr='Még nincs PIN-ed (PIN-re vár). Az iroda adja meg a Pegazusban; utána be tudsz lépni.';
+    else if(x.pin!==p)S.ui.loginErr='Hibás felhasználónév vagy PIN.';
+    else{const salt=uid().slice(0,8);t.session={u,tv:x.tv};t.known[u]={tv:x.tv,salt,hash:pinHash(u,p,salt),at:now()};x.lastLogin=now();S.ui.draft=null;S.ui.tab='new';setTimeout(()=>doSync(false),300)}
+  }else{
+    const k=t.known[u];
+    if(!k)S.ui.loginErr='Az első bejelentkezéshez internetkapcsolat kell.';
+    else if(pinHash(u,p,k.salt)!==k.hash)S.ui.loginErr='Hibás felhasználónév vagy PIN.';
+    else if(now()-k.at>S.settings.tokenDays*DAY)S.ui.loginErr='Az offline bejelentkezés lejárt. Csatlakozz az internethez.';
+    else{t.session={u,tv:k.tv};S.ui.draft=null;S.ui.tab='new';toast('Offline bejelentkezés')}
+  }
+  save();render();
+});
+document.addEventListener('input',e=>{
+  const k=e.target.dataset&&e.target.dataset.input;if(!k)return;const v=e.target.value;
+  if(k==='psearch'){S.ui.psearch=v;const el=document.getElementById('plist');if(el)el.innerHTML=productList();return}
+  if(k==='csearch'){S.ui.modal.q=v;const el=document.getElementById('clist');if(el)el.innerHTML=custList(v.toLowerCase(),draft().customerId);return}
+  if(k==='note'){draft().note=v;save();return}
+  if(k==='wn'){const t=v.slice(0,1000);draft().writerNote=t;save();const c=document.getElementById('wncnt');if(c)c.textContent=(1000-t.length)+' karakter maradt';return}
+  if(k==='pg'){S.ui.modal.g=v;S.ui.modal.touched=true;document.getElementById('perr').innerHTML=priceErr();return}
+  if(k==='preason'){S.ui.modal.reason=v;if(S.ui.modal.touched)document.getElementById('perr').innerHTML=priceErr();return}
+});
+document.addEventListener('change',e=>{
+  if(e.target.dataset&&e.target.dataset.qi!==undefined){
+    const i=+e.target.dataset.qi, l=draft().lines[i];if(!l)return;
+    const raw=e.target.value.replace(/\s/g,''), n=/^\d+$/.test(raw)?parseInt(raw,10):NaN;
+    if(isNaN(n)&&raw!==''){toast('Csak egész számot adhatsz meg.');e.target.value=l.qty;return}
+    if(!n){S.ui.modal={kind:'qty0',i};save();render();return}
+    if(n>S.settings.qtyWarn&&n!==l.qty){S.ui.modal={kind:'qtybig',i,v:n};save();render();return}
+    l.qty=n;save();render();return;
+  }
+  const k=e.target.dataset&&e.target.dataset.input;if(!k)return;const v=e.target.value;
+  if(k==='site'){S.site=v;save();render();return}
+  if(k==='pcat'){S.ui.pcat=v;save();const el=document.getElementById('plist');if(el){el.innerHTML=productList();el.scrollTop=0}return}
+  if(k==='deliv'){draft().delivery=v;if(S.ui.orderErr)delete S.ui.orderErr.delivery;save();render();return}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&S.ui.modal){S.ui.modal=null;render();return}
+  if(e.key==='Enter'&&e.target.id==='apin'){e.preventDefault();const b=app.querySelector('[data-act="admin-pin"]');if(b)b.click();return}
+  if(e.key==='Enter'&&e.target.id==='atn'){e.preventDefault();const b=app.querySelector('[data-act="admin-save"]');if(b)b.click();return}
+  if((e.key==='Enter'||e.key===' ')&&e.target.getAttribute&&e.target.getAttribute('role')==='button'&&e.target.dataset.act){e.preventDefault();e.target.click();return}
+  if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('qin')){e.preventDefault();e.target.blur()}
+});
+document.addEventListener('focusin',e=>{if(e.target.classList&&e.target.classList.contains('qin'))setTimeout(()=>{try{e.target.select()}catch(x){}},0)});
+
+/* automatikus szinkron és élő óra */
+setInterval(()=>{
+  const t=T();
+  if(SV().orders.some(o=>o.status==='error'&&now()>=(o.nextTry||0))&&exportRun())save();   /* újrapróbálás (D-0XX+74) */
+  if(S.view==='tablet'&&t.session&&S.online&&!syncing&&now()-(t.lastSyncAttempt||0)>S.settings.tabletSync*MIN)doSync(false);
+  const b=document.getElementById('syncbadge');if(b)b.outerHTML=syncBadge();
+  const p=document.getElementById('pendbadge');if(p)p.outerHTML=pendBadge();
+  if(S.view==='report'&&!S.ui.modal)render();
+},15000);
+const _time=A.time;A.time=function(d){_time(d);const t=T();if(S.online&&t.session)t.lastSyncAttempt=now();exportRun()};
+
+render();
+})();
+</script>
+
+</body></html>

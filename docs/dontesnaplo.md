@@ -22,20 +22,29 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | +71 | Belépés felhasználónévvel és PIN-nel (4–6 számjegy). A PIN-t a Pegazus adja (FH `pin`); jelszó és egyszer használható belépőkód nincs. Új PIN vagy letiltás a következő szinkronnál kijelentkeztet; PIN nélkül nem lehet belépni („PIN-re vár”). Próbálkozáskorlát nincs, a PIN a szerveren nyíltan, a tableten lenyomatként tárolódik (a rendszer feltörése nem cél). | 2026-12-15 |
 | +72 | Exporthiba: a rendszer minden exportfutáskor magától újrapróbálja kiírni a rendelést, korlát nélkül; addig a státuszriport mutatja, az első hibánál e-mail a rendszergazdának. | 2026-12-15 |
 | +73 | A rendelés szerverállapotai: `received` (beérkezett, a következő exportfutásra vár) → `exported` (RN fájlban, végállapot); hiba esetén `error`, sikeres újrapróbálás után `exported`. | 2026-12-15 |
+| +74 | Exportfutás: a rendelés beérkezése azonnal elindít egy futást (a „beérkezett” állapot csak másodpercekig tart); hiba esetén a rendszer 5 percenként újrapróbálja (konfigurációs fájlban állítható). | 2026-12-15 |
+| +75 | Tabletszám: a tablet az első indításkor bekéri (a rendszergazda adja meg), később csak rejtett beállításban módosítható; a módosítás a már lezárt rendelések számát nem érinti. | 2026-12-15 |
+| +76 | Az offline belépés 14 napos érvényessége PIN-nel is marad; állapotnevek a tableten és a leírásokban: Beérkezett / Átadva / Exporthiba. | 2026-12-15 |
+| +77 | A +65-ös jelentés a darabszám mellett a lezárt, el nem küldött rendelések **számait** is tartalmazza. A riport a hiányzó számokat két csoportban mutatja: „A tableten vár” (egy tablet jelentette) és „Ismeretlen”. A szerver a tablet aznapi legnagyobb sorszámát a beérkezett **és a jelentett** számokból adja, a jelentés frissítése előtt számolva, így egy elveszett tablet jelentett számai újratelepítés után sem ismétlődnek. | 2026-12-15 |
+| +78 | A tablet „Beállítások” képernyője (fogaskerék a belépőképernyőn és a fejlécben) rendszergazda-PIN-nel nyílik; a prototípusban beégetve: 12358. Itt állítható a tabletszám (+75), és ide kerül minden későbbi tablet-beállítás. Első indításkor a tabletszám-képernyő PIN nélkül jön fel. Élesben a rendszergazda-PIN a konfigurációs fájlból jöjjön, ne a forráskódból. | 2026-12-15 |
 
 ## Megvalósítás (2026-12-15)
 
 - `claude/schema.sql` 2.0 – SQLite, a fenti döntésekkel; a tételsorok egy táblában (`order_lines`), az RN-fájl soraival egyezően, a csomag tartalma pillanatképként (`order_package_items`); riportnézetek; tesztelve: `claude/teszt/test_schema.py` (45 próba).
 - `claude/tablet-db.js` 1.2 – fillér, PIN, tabletszám és rendelésszám, `writerNote`, jelentés; tesztelve: `claude/teszt/test_tablet_db.mjs`.
 - XSD 1.3, minták, `check.py` (rendelésszám napjának ellenőrzése).
+- Prototípus v1.1 (`prototipus/index.html`, artifact 8f764237-…) – +66…+78: PIN-es belépés, tabletszám-képernyő és Beállítások rendszergazda-PIN-nel, rendelésszám az első lezáráskor, „Újraküldés”, állapotok (Beérkezett / Átadva / Exporthiba, 5 perces újrapróbálás), fillér alapú árszámítás (a tablet-db.js képleteivel), riportban hiányzó számok két csoportban és „PIN-re vár”; demósáv: „FH: új PIN”, „Exporthiba be/ki”, „Újratelepítés”. Böngészőben végigjátszva, oldalhiba nélkül.
 
-## Átvezetésre vár (következő lépés)
+## Átvezetés (+66…+78)
 
-| Hol | Mit |
-|---|---|
-| Specifikáció | 2. fejezet: SQLite; 3. és 5. fejezet: PIN-es belépés (belépőkód és jelszó helyett), tabletszám beállítása; 4. fejezet: XSD 1.3, FH `pin`, rendelésszám, újraküldés; 5. fejezet: „Újraküldés” gomb; 9. fejezet: állapotok, rendelésszám a tableten; 10. fejezet: hiányzó rendelésszámok a riportban, „PIN-re vár”; 12. fejezet: elfogadott pontok törlése. |
-| Felhasználói áttekintő | belépés PIN-nel, rendelésszám, újraküldés |
-| Prototípus | PIN-es belépés, rendelésszám a lezáráskor, „Újraküldés” gomb, fillér alapú árszámítás, riportban hiányzó számok |
+| Hol | Mit | Állapot |
+|---|---|---|
+| Specifikáció | 2–7., 9–12. fejezet: SQLite, PIN, tabletszám, XSD 1.3, rendelésszám, újraküldés, fillér, állapotok, riport, beállítások (exportújrapróbálás 5 perc), 12. fejezet rendezve | kész (rev 85) |
+| Specifikáció | +77 (jelentett számok, két csoport a riportban), +78 (Beállítások rendszergazda-PIN-nel) | vár |
+| Specifikáció ábrái | 9. fejezet állapotábra: „Beérkezés” → „Beérkezett”, „Exportálva” → „Átadva”, újraküldés nyíl; 2. fejezet ábra: „6 komponens” → egy alkalmazáskonténer + SQLite | vár |
+| Felhasználói áttekintő | belépés PIN-nel, rendelésszám, újraküldés, állapotnevek, iroda: PIN, hiányzó számok | kész (rev 20) |
+| Prototípus | PIN-es belépés, tabletszám-képernyő, Beállítások, rendelésszám a lezáráskor, „Újraküldés” gomb, fillér alapú árszámítás, riportban hiányzó számok és „PIN-re vár”; `S.v` 5 → 6 | kész (v1.1, 2026-12-15) |
+| `tablet-db.js` / `schema.sql` | +77: `pendingReport` a számokat is adja; a szerver aznapi legnagyobb sorszáma a jelentett számokkal; a jelentett számok tárolása a szerveren | vár |
 
 ## Nyitott kérdések
 
