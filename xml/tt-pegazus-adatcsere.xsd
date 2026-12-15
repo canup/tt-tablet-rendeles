@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tisza-Trade tabletes rendelésfelvétel – Pegazus adatcsere
+  XML-séma, 1.3-as javaslat (2026-12-15: PIN-es belépés, rendelésszám a tableten)
+
+  1.3 változások: az FH fájlban a loginCode helyett pin (4–6 számjegy, tartós
+  belépési kód; jelszó nincs). Az Order@orderNo-t a tablet adja lezáráskor:
+  TT-ÉÉÉÉHHNN-NNN (tabletszám, a lezárás napja, tabletenként naponta folyamatos
+  sorszám), így a hiányzó szám látszik. Egy rendelés újraküldéssel ugyanazzal az
+  id-vel és orderNo-val újra megérkezhet egy későbbi RN fájlban; a Pegazus a már
+  feldolgozott rendelésszámot kihagyja. schemaVersion="1.3".
+  1.2 változások: új FH fájltípus (felhasználók a Pegazusból), a rendelés
+  jelzései (Order@flags) az RN fájlba kerülnek.
+  A rendelés beérkezéskor ellenőrzés nélkül exportálódik; minden döntés a Pegazusban.
+  1.1 változások: CP852 kódolás, 8.3-as fájlnevek, soralapú szerkezet
+  (minden rekord egy sor, adatok attribútumokban), a rendelésben nincs
+  visszaigazolás, a csomag csomagként megy át; megjegyzés a kiírónak (WriterNote).
+
+  Közös szabályok
+  - Kódolás: CP852. Az első sor: <?xml version="1.0" encoding="IBM852"?>
+  - Sorvég: CRLF. Minden elem külön sorban; egy sor legfeljebb 1000 bájt.
+  - Az adatok attribútumokban, idézőjelben ("). Az attribútumok sorrendje kötött
+    (ahogy ebben a sémában szerepelnek), így a FoxPro egyszerű szövegkereséssel
+    is olvashatja őket. Az elhagyható (optional) attribútum üres értéknél hiányzik.
+  - Szövegben csak ez az öt helyettesítés fordulhat elő: &amp; &lt; &gt; &quot; &apos;
+  - Tizedesjel: pont (1234.56), ezres tagolás nincs.
+  - Időpont: ÉÉÉÉ-HH-NNTóó:pp:mm. A rendszer időzónával írja (+01:00 / +02:00); a Pegazus
+    időzóna nélkül is írhatja, ezt a rendszer magyar helyi időnek veszi. Dátum: ÉÉÉÉ-HH-NN.
+  - Logikai érték: 1 = igen, 0 = nem.
+  - Törzsadat-fájl mindig teljes listát tartalmaz; a listából kimaradt rekord inaktív lesz.
+
+  Fájlnév (8.3): TTNNNNNN.XML
+    TT: CK = cikk, KS = készlet, VV = vevő, CS = csomag,
+        FH = felhasználó                                     (Pegazus → rendszer)
+        RN = rendelés                                        (rendszer → Pegazus)
+    NNNNNN: típusonként folyamatos sorszám, az író fél növeli; a feldolgozás sorszám szerint halad.
+  Írás: NNNNNN.TMP néven, majd átnevezés .XML-re; csak .XML fájl dolgozható fel.
+
+  Mappák a NAS nem szinkronizált megosztásában:
+    \TTXML\PEGTT\   Pegazus → rendszer (CK, KS, VV, CS, FH)
+    \TTXML\TTPEG\   rendszer → Pegazus (RN)
+    \TTXML\ARCHIV\  a feldolgozó fél ide mozgatja a feldolgozott fájlt
+    \TTXML\HIBA\    a feldolgozó fél ide mozgatja a hibás fájlt
+    \TTXML\         a rendszer itt frissíti a státuszriportot (STATUSZ.TXT)
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1.3">
+
+  <!-- ===== Közös típusok ===== -->
+  <xs:simpleType name="Id">
+    <xs:restriction base="xs:string"><xs:minLength value="1"/><xs:maxLength value="40"/><xs:whiteSpace value="collapse"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Text">
+    <xs:restriction base="xs:string"><xs:maxLength value="250"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Money">
+    <xs:restriction base="xs:decimal"><xs:minInclusive value="0"/><xs:fractionDigits value="2"/><xs:totalDigits value="12"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="VatRate">
+    <xs:restriction base="xs:decimal"><xs:minInclusive value="0"/><xs:maxInclusive value="100"/><xs:fractionDigits value="2"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Percent">
+    <xs:restriction base="xs:decimal"><xs:minInclusive value="0"/><xs:maxInclusive value="100"/><xs:fractionDigits value="2"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Qty">
+    <xs:restriction base="xs:integer"><xs:minInclusive value="1"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Site">
+    <xs:restriction base="xs:string"><xs:enumeration value="DEB"/><xs:enumeration value="MSZ"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Bool01">
+    <xs:restriction base="xs:string"><xs:enumeration value="1"/><xs:enumeration value="0"/></xs:restriction>
+  </xs:simpleType>
+  <!-- Rendelésszám (1.3): TT-ÉÉÉÉHHNN-NNN, pl. 01-20261207-001.
+       TT = tabletszám (01–99, a tablet beállítása), ÉÉÉÉHHNN = az első lezárás napja,
+       NNN = tabletenként naponta 001-től folyamatos sorszám. -->
+  <xs:simpleType name="OrderNo">
+    <xs:restriction base="xs:string"><xs:pattern value="[0-9]{2}-[0-9]{8}-[0-9]{3}"/></xs:restriction>
+  </xs:simpleType>
+
+  <!-- Minden gyökérelem fejléc-attribútumai -->
+  <xs:attributeGroup name="Header">
+    <xs:attribute name="schemaVersion" type="xs:string" use="required" fixed="1.3"/>
+    <xs:attribute name="site" type="Site" use="required"/>
+    <xs:attribute name="generatedAt" type="xs:dateTime" use="required"/>
+    <xs:attribute name="recordCount" type="xs:nonNegativeInteger" use="required"/>
+  </xs:attributeGroup>
+
+  <!-- ===== Pegazus → rendszer ===== -->
+
+  <!-- CKnnnnnn.XML – cikktörzs, teljes lista. Egy sor: <Product .../> -->
+  <xs:element name="Products">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Product" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="id" type="Id" use="required"/>
+            <xs:attribute name="name" type="Text" use="required"/>
+            <xs:attribute name="unit" type="Text" use="required"/>
+            <xs:attribute name="category" type="Text" use="optional"/>
+            <xs:attribute name="netPrice" type="Money" use="required"/>
+            <xs:attribute name="purchaseNetPrice" type="Money" use="required"/>
+            <xs:attribute name="vatRate" type="VatRate" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="Header"/>
+    </xs:complexType>
+    <xs:unique name="ProductIdUnique"><xs:selector xpath="Product"/><xs:field xpath="@id"/></xs:unique>
+  </xs:element>
+
+  <!-- KSnnnnnn.XML – készlet, teljes lista, 30–60 percenként. Egy sor: <Item .../> -->
+  <xs:element name="Stock">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Item" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="productId" type="Id" use="required"/>
+            <xs:attribute name="quantity" type="xs:integer" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="Header"/>
+    </xs:complexType>
+    <xs:unique name="StockIdUnique"><xs:selector xpath="Item"/><xs:field xpath="@productId"/></xs:unique>
+  </xs:element>
+
+  <!-- VVnnnnnn.XML – vevőtörzs, teljes lista. Egy sor: <Customer .../> -->
+  <xs:element name="Customers">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Customer" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="id" type="Id" use="required"/>
+            <xs:attribute name="name" type="Text" use="required"/>
+            <xs:attribute name="address" type="Text" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="Header"/>
+    </xs:complexType>
+    <xs:unique name="CustomerIdUnique"><xs:selector xpath="Customer"/><xs:field xpath="@id"/></xs:unique>
+  </xs:element>
+
+  <!-- CSnnnnnn.XML – csomagok, teljes lista.
+       Sorok: <Package ...>, alatta tételenként <Item .../>, végül </Package> -->
+  <xs:element name="Packages">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Package" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Item" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="productId" type="Id" use="required"/>
+                  <xs:attribute name="quantity" type="Qty" use="required"/>
+                  <xs:attribute name="netUnitPrice" type="Money" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="id" type="Id" use="required"/>
+            <xs:attribute name="name" type="Text" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="Header"/>
+    </xs:complexType>
+    <xs:unique name="PackageIdUnique"><xs:selector xpath="Package"/><xs:field xpath="@id"/></xs:unique>
+  </xs:element>
+
+  <!-- FHnnnnnn.XML – felhasználók (képviselők), teljes lista. Egy sor: <User .../>
+       username     bejelentkezési név (kis- és nagybetű nem számít), a rendelés salesRep mezője
+       name         megjelenített név, a rendelés salesRepName mezője
+       priceRight   árfelülírási jog: none = csak listaár, limited = legfeljebb maxDiscountPct %
+                    kedvezmény a listaárból, free = szabad (a beszerzési ár alá semmiképp)
+       maxDiscountPct  csak limited jognál kötelező, egyébként hiányzik
+       active       1 = beléphet, 0 = letiltva (a következő szinkronnál kijelentkezteti)
+       pin          belépési kód, 4–6 számjegy (1.3). Jelszó nincs: a képviselő
+                    felhasználónévvel és ezzel a PIN-nel lép be. Ha a PIN megváltozik,
+                    a tablet a következő szinkronnál kijelentkezteti, és csak az új PIN-nel
+                    lehet belépni. Ha hiányzik, a felhasználó nem tud belépni (PIN-re vár).
+       A listából kimaradt felhasználó ugyanúgy letiltott lesz, mint az active="0". -->
+  <xs:element name="Users">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="User" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="username" use="required">
+              <xs:simpleType>
+                <xs:restriction base="xs:string"><xs:pattern value="[A-Za-z0-9._\-]{3,40}"/></xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="name" type="Text" use="required"/>
+            <xs:attribute name="priceRight" use="required">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="none"/><xs:enumeration value="limited"/><xs:enumeration value="free"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="maxDiscountPct" type="Percent" use="optional"/>
+            <xs:attribute name="active" type="Bool01" use="required"/>
+            <xs:attribute name="pin" use="optional">
+              <xs:simpleType>
+                <xs:restriction base="xs:string"><xs:pattern value="[0-9]{4,6}"/></xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="Header"/>
+    </xs:complexType>
+    <xs:unique name="UserNameUnique"><xs:selector xpath="User"/><xs:field xpath="@username"/></xs:unique>
+  </xs:element>
+
+  <!-- ===== Rendszer → Pegazus ===== -->
+
+  <!-- A rendelés jelzései (Order@flags): szóközzel elválasztott kódok, mindig ebben a sorrendben.
+       Egyik sem tartja vissza a rendelést, a Pegazusban dönt róluk a kiíró.
+         price_override      a képviselő módosította egy cikk árát (a sor priceReason mezője indokol)
+         price_changed       a rögzítéskori listaár eltér a beérkezéskori Pegazus-ártól
+         over_stock          valamelyik tétel mennyisége nagyobb a beérkezéskori készletnél
+         inactive_product    valamelyik cikk időközben kikerült a Pegazus listájából
+         inactive_package    valamelyik csomag (vagy annak egy cikke) időközben kikerült a listából
+         inactive_customer   a vevő időközben kikerült a Pegazus listájából
+         past_delivery_date  a kért szállítási dátum a beérkezéskor már elmúlt -->
+  <xs:simpleType name="OrderFlag">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="price_override"/>
+      <xs:enumeration value="price_changed"/>
+      <xs:enumeration value="over_stock"/>
+      <xs:enumeration value="inactive_product"/>
+      <xs:enumeration value="inactive_package"/>
+      <xs:enumeration value="inactive_customer"/>
+      <xs:enumeration value="past_delivery_date"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="OrderFlags">
+    <xs:restriction>
+      <xs:simpleType><xs:list itemType="OrderFlag"/></xs:simpleType>
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- RNnnnnnn.XML – az adott exportfutás rendelései. A rendelés beérkezéskor ellenőrzés nélkül
+       kerül a következő RN fájlba.
+       Sorok: <Order ...>, alatta a kiírónak szóló megjegyzés soronként <WriterNote .../>,
+       majd tételsoronként <ProductLine .../> vagy <PackageLine .../>, végül </Order>.
+       Az Order note attribútuma a vevőhöz tartozó (egysoros) megjegyzés; flags a jelzések
+       (ha nincs jelzés, hiányzik).
+       Az ár mindig a tableten rögzített ár, akkor is, ha a Pegazusban közben változott.
+       A csomag csomagként megy át; tételekre a Pegazus bontja. Visszaigazolás nincs.
+       Újraküldés (1.3): ha a képviselő a tabletről újraküld egy rendelést, az változatlanul,
+       ugyanazzal az id-vel és orderNo-val egy későbbi RN fájlban is megjelenik. A Pegazus a már
+       feldolgozott orderNo-t kihagyja. -->
+  <xs:element name="Orders">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Order" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:sequence>
+            <!-- Megjegyzés a kiírónak: belső, többsoros. Minden sora külön <WriterNote/> elem
+                 (no = sorszám 1-től); a 200 karakternél hosszabb sort a rendszer több elemre bontja.
+                 Összesen legfeljebb 1000 karakter. -->
+            <xs:element name="WriterNote" minOccurs="0" maxOccurs="20">
+              <xs:complexType>
+                <xs:attribute name="no" type="Qty" use="required"/>
+                <xs:attribute name="text" use="required">
+                  <xs:simpleType><xs:restriction base="xs:string"><xs:maxLength value="200"/></xs:restriction></xs:simpleType>
+                </xs:attribute>
+              </xs:complexType>
+            </xs:element>
+            <xs:choice maxOccurs="unbounded">
+              <xs:element name="ProductLine">
+                <xs:complexType>
+                  <xs:attribute name="no" type="Qty" use="required"/>
+                  <xs:attribute name="productId" type="Id" use="required"/>
+                  <xs:attribute name="quantity" type="Qty" use="required"/>
+                  <xs:attribute name="netUnitPrice" type="Money" use="required"/>
+                  <xs:attribute name="listNetUnitPrice" type="Money" use="required"/>
+                  <xs:attribute name="vatRate" type="VatRate" use="required"/>
+                  <xs:attribute name="grossUnitPrice" type="xs:nonNegativeInteger" use="required"/>
+                  <xs:attribute name="priceReason" type="Text" use="optional"/>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="PackageLine">
+                <xs:complexType>
+                  <xs:attribute name="no" type="Qty" use="required"/>
+                  <xs:attribute name="packageId" type="Id" use="required"/>
+                  <xs:attribute name="quantity" type="Qty" use="required"/>
+                  <xs:attribute name="netUnitPrice" type="Money" use="required"/>
+                  <xs:attribute name="grossUnitPrice" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:choice>
+            </xs:sequence>
+            <xs:attribute name="id" type="xs:string" use="required"/>
+            <xs:attribute name="orderNo" type="OrderNo" use="required"/>
+            <xs:attribute name="customerId" type="Id" use="required"/>
+            <xs:attribute name="salesRep" type="Id" use="required"/>
+            <xs:attribute name="salesRepName" type="Text" use="required"/>
+            <xs:attribute name="recordedAt" type="xs:dateTime" use="required"/>
+            <xs:attribute name="receivedAt" type="xs:dateTime" use="required"/>
+            <xs:attribute name="requestedDelivery" type="xs:date" use="required"/>
+            <xs:attribute name="totalNet" type="Money" use="required"/>
+            <xs:attribute name="totalGross" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="note" type="Text" use="optional"/><!-- megjegyzés a vevőhöz -->
+            <xs:attribute name="flags" type="OrderFlags" use="optional"/><!-- jelzések, 1.2 -->
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="Header"/>
+    </xs:complexType>
+    <xs:unique name="OrderIdUnique"><xs:selector xpath="Order"/><xs:field xpath="@id"/></xs:unique>
+    <xs:unique name="OrderNoUnique"><xs:selector xpath="Order"/><xs:field xpath="@orderNo"/></xs:unique>
+  </xs:element>
+</xs:schema>

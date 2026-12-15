@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="IBM852"?>
+<Orders schemaVersion="1.3" site="DEB" generatedAt="2026-12-07T14:30:00+01:00" recordCount="2">
+<Order id="3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22" orderNo="01-20261207-001" customerId="V-20001" salesRep="kovacs.peter" salesRepName="Kov cs P‚ter" recordedAt="2026-12-07T10:42:00+01:00" receivedAt="2026-12-07T14:05:00+01:00" requestedDelivery="2026-12-09" totalNet="6687.08" totalGross="8174" note="H ts¢ bej rathoz sz ll¡tani." flags="price_override over_stock">
+<WriterNote no="1" text="A raklapos  rut kl”n kocsival k‚rik."/>
+<WriterNote no="2" text="Sz ll¡t s el‹tt h¡vja a boltvezet‹t."/>
+<ProductLine no="1" productId="10001" quantity="2" netUnitPrice="672.44" listNetUnitPrice="707.87" vatRate="27.00" grossUnitPrice="854" priceReason="T”rzsv s rl¢i kedvezm‚ny"/>
+<PackageLine no="2" packageId="CS-01" quantity="1" netUnitPrice="2748.52" grossUnitPrice="3172"/>
+<ProductLine no="3" productId="14007" quantity="6" netUnitPrice="432.28" listNetUnitPrice="432.28" vatRate="27.00" grossUnitPrice="549"/>
+</Order>
+<Order id="9a1d7e52-4c3b-4f0e-8d16-2b7c5e9f0a31" orderNo="02-20261207-003" customerId="V-20002" salesRep="nagy.anna" salesRepName="Nagy Anna" recordedAt="2026-12-07T11:15:00+01:00" receivedAt="2026-12-07T14:12:00+01:00" requestedDelivery="2026-12-08" totalNet="8662.80" totalGross="9096">
+<ProductLine no="1" productId="11002" quantity="24" netUnitPrice="360.95" listNetUnitPrice="360.95" vatRate="5.00" grossUnitPrice="379"/>
+</Order>
+</Orders>
