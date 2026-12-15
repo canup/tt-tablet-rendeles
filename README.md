@@ -1,0 +1,32 @@
+# TT tablet rendelés
+
+Tabletes rendelésfelvétel a Tisza-Trade Kft.-nek (fejlesztő: Canup Bt.). A képviselők Android
+tableten, böngészőből, offline is rögzítik a rendeléseket; a rendszer a telephelyi Synology NAS-on,
+konténerben fut, és XML-fájlokkal cserél adatot a Pegazus ERP-vel (DOS-os FoxPro 2.6).
+
+## Tartalom
+
+| Mappa | Mi van benne |
+|---|---|
+| `db/schema.sql` | szerveroldali adatbázis, SQLite (2.0) |
+| `tablet/tablet-db.js` | a tablet helyi adatbázisa (IndexedDB, Dexie 4) és az árszámítás (1.2) |
+| `xml/` | Pegazus-adatcsere: XSD (1.3), minták (`xml-mintak.md`, `minta/*.XML` CP852, CRLF), `check.py` |
+| `teszt/` | a séma és a tablet-db.js tesztjei |
+| `docs/dontesnaplo.md` | döntésnapló, átvezetésre váró pontok, nyitott kérdések |
+
+A működési specifikáció, a felhasználói áttekintő és a prototípus Claude-dokumentumként él, nem ebben a repóban.
+
+## Tesztek
+
+```bash
+# séma (Python 3, SQLite >= 3.37)
+TZ=Europe/Budapest python3 teszt/test_schema.py db/schema.sql
+
+# tablet-db.js (Node.js 18+)
+cp tablet/tablet-db.js teszt/tablet-db.mjs
+cd teszt && npm i dexie@4 fake-indexeddb && node test_tablet_db.mjs && cd ..
+
+# XML-minták
+python3 xml/check.py xml/tt-pegazus-adatcsere.xsd xml/minta/*.XML
+xmllint --noout --schema xml/tt-pegazus-adatcsere.xsd xml/minta/*.XML
+```

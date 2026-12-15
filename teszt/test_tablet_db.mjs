@@ -1,4 +1,4 @@
-// Futtatás: a tablet-db.js-t tablet-db.mjs néven mellé másolva, npm i dexie@4 fake-indexeddb, majd node test_tablet_db.mjs
+// Futtatás (a repó gyökeréből): cp tablet/tablet-db.js teszt/tablet-db.mjs; cd teszt; npm i dexie@4 fake-indexeddb; node test_tablet_db.mjs
 import 'fake-indexeddb/auto';
 import * as T from './tablet-db.mjs';
 let bad=0; const ok=(n,c)=>{console.log((c?'OK   ':'HIBA ')+n); if(!c) bad++;};
