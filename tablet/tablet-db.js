@@ -1,6 +1,8 @@
 // =====================================================================
 //  Tabletes rendelésfelvétel – helyi adatbázis (IndexedDB, Dexie.js 4)
-//  Verzió: 1.2  (2026-12-15)  –  a szerveroldali schema.sql 2.0 párja
+//  Verzió: 1.3  (2026-12-16)  –  a szerveroldali schema.sql 2.1 párja
+//   1.3: +77: a jelentés (pendingReport) a lezárt, el nem küldött rendelések
+//        számait és a tabletszámot is tartalmazza.
 //   1.2: pénz egész fillérben (*F), áfa és százalék századszázalékban (*Bp);
 //        belépés felhasználónév + PIN (a Pegazus adja, jelszó nincs);
 //        a rendelésszámot a tablet adja lezáráskor (TT-ÉÉÉÉHHNN-NNN);
@@ -348,11 +350,18 @@ export function pendingCount(userId) {
   return db.outbox.where('userId').equals(userId).count();
 }
 
-/** A szinkronkor küldött jelentés (+65): lezárt, el nem küldött darabszám és a legrégebbi lezárás. */
+/**
+ * A szinkronkor küldött jelentés (+65, +77): a lezárt, el nem küldött
+ * rendelések darabszáma, a legrégebbi lezárás és a rendelésszámok (növekvő
+ * sorrendben). Egy tablet = egy képviselő, ezért ez a tablet teljes listája.
+ * A szerver a képviselő legutóbbi jelentését tekinti érvényesnek: ami
+ * kimaradt belőle és nem érkezett be, a riportban „Ismeretlen” lesz.
+ */
 export async function pendingReport(userId) {
   const rows = await db.outbox.where('userId').equals(userId).toArray();
   const oldest = rows.reduce((m, o) => (!m || o.closedAt < m ? o.closedAt : m), null);
-  return { count: rows.length, oldestClosedAt: oldest };
+  const orderNos = rows.map(o => o.orderNo).filter(Boolean).sort();
+  return { tabletNo: await getTabletNo(), count: rows.length, oldestClosedAt: oldest, orderNos };
 }
 
 /** Régóta váró lezárt rendelés (a számláló pirosra vált). */

@@ -27,6 +27,12 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | +76 | Az offline belépés 14 napos érvényessége PIN-nel is marad; állapotnevek a tableten és a leírásokban: Beérkezett / Átadva / Exporthiba. | 2026-12-15 |
 | +77 | A +65-ös jelentés a darabszám mellett a lezárt, el nem küldött rendelések **számait** is tartalmazza. A riport a hiányzó számokat két csoportban mutatja: „A tableten vár” (egy tablet jelentette) és „Ismeretlen”. A szerver a tablet aznapi legnagyobb sorszámát a beérkezett **és a jelentett** számokból adja, a jelentés frissítése előtt számolva, így egy elveszett tablet jelentett számai újratelepítés után sem ismétlődnek. | 2026-12-15 |
 | +78 | A tablet „Beállítások” képernyője (fogaskerék a belépőképernyőn és a fejlécben) rendszergazda-PIN-nel nyílik; a prototípusban beégetve: 12358. Itt állítható a tabletszám (+75), és ide kerül minden későbbi tablet-beállítás. Első indításkor a tabletszám-képernyő PIN nélkül jön fel. Élesben a rendszergazda-PIN a konfigurációs fájlból jöjjön, ne a forráskódból. | 2026-12-15 |
+| +79 | Egy tablet – egy képviselő, nincs csere. Elveszett vagy cserélt tablet helyett új tablet jön, **új tabletszámmal**. A szerver minden jelentett rendelésszámot megőriz (nem cseréli le): „A tableten vár” = a képviselő legutóbbi jelentésében szerepel; „Ismeretlen” = nem érkezett be és most senki nem jelenti (látszik, mikor jelentették utoljára). A legnagyobb sorszám így a feldolgozás sorrendjétől független; a +77 „a jelentés frissítése előtt számolva” szabálya ezzel teljesül. A hiányzó számok tartománya a legnagyobb beérkezett **vagy jelentett** számig tart. | 2026-12-16 |
+
+## Megvalósítás (2026-12-16)
+
+- `schema.sql` 2.1 – jelentett számok (`reported_order_nos`, megőrizve), `tablet_day_max_seq`, `report_order_no_gaps` két csoporttal (`gap_group`, `reported_by`, `last_reported_at`); tesztelve: 60 próba.
+- `tablet-db.js` 1.3 – `pendingReport`: `tabletNo`, `orderNos`.
 
 ## Megvalósítás (2026-12-15)
 
@@ -40,11 +46,13 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | Hol | Mit | Állapot |
 |---|---|---|
 | Specifikáció | 2–7., 9–12. fejezet: SQLite, PIN, tabletszám, XSD 1.3, rendelésszám, újraküldés, fillér, állapotok, riport, beállítások (exportújrapróbálás 5 perc), 12. fejezet rendezve | kész (rev 85) |
-| Specifikáció | +77 (jelentett számok, két csoport a riportban), +78 (Beállítások rendszergazda-PIN-nel) | vár |
+| Specifikáció | +77, +79 (jelentett számok, megőrzés, két csoport a riportban; egy tablet – egy képviselő), +78 (Beállítások rendszergazda-PIN-nel); 12. fejezet: takarítás nyitott kérdés | kész (rev 90, 2026-12-16) |
 | Specifikáció ábrái | 9. fejezet állapotábra: „Beérkezés” → „Beérkezett”, „Exportálva” → „Átadva”, újraküldés nyíl; 2. fejezet ábra: „6 komponens” → egy alkalmazáskonténer + SQLite | vár |
 | Felhasználói áttekintő | belépés PIN-nel, rendelésszám, újraküldés, állapotnevek, iroda: PIN, hiányzó számok | kész (rev 20) |
 | Prototípus | PIN-es belépés, tabletszám-képernyő, Beállítások, rendelésszám a lezáráskor, „Újraküldés” gomb, fillér alapú árszámítás, riportban hiányzó számok és „PIN-re vár”; `S.v` 5 → 6 | kész (v1.1, 2026-12-15) |
-| `tablet-db.js` / `schema.sql` | +77: `pendingReport` a számokat is adja; a szerver aznapi legnagyobb sorszáma a jelentett számokkal; a jelentett számok tárolása a szerveren | vár |
+| `tablet-db.js` / `schema.sql` | +77, +79: `pendingReport` a számokat és a tabletszámot is adja; `reported_order_nos` tábla, `tablet_day_max_seq` nézet, `report_order_no_gaps` két csoporttal; a feldolgozás lépései a séma megjegyzésében | kész (1.3 / 2.1, 2026-12-16) |
+| Prototípus | riport: a hiányzó számok tartománya a legnagyobb jelentett számig (+79); ma csak a legnagyobb beérkezettig | vár |
+| Szerver (szinkron végpont) | a jelentés feldolgozása a `schema.sql` 2.1 megjegyzése szerint | a szerverkód írásakor |
 
 ## Nyitott kérdések
 
@@ -52,4 +60,5 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 |---|---|---|
 | Szinkron helye | Csak a telephelyi WiFi-n (megszokás, ellenőrzés), vagy távolról is (Tailscale)? Csak telephelyen: HTTPS saját domainnel + Let's Encrypt (DNS-alapú igénylés, nyitott port nélkül), napi alapú lámpák (zöld: ma, sárga: tegnap, piros: régebben); a távoli elérés később bekapcsolható. Feltétel: a webcím később nem változhat, mert a tablet a helyi adatokat (el nem küldött rendelések) a címhez kötve tárolja; a távoli elérés ezért a saját domainen, Tailscale-útvonallal jöjjön. Kérdések a megrendelőnek: naponta visszajárnak-e a képviselők, mennyi késés fér bele; szabály vagy megszokás az ellenőrzés; elfogadható-e, hogy elveszett tablettel a napi rendelések elvesznek. Érinti: D-0XX+47, specifikáció 6. és 11. fejezet, státuszriport színei, prototípus küszöbei, tablet-db.js `syncLevel`. | 2026-12-15: a megrendelő visszajelzésére várunk |
 | STATUSZ.TXT | Kódolása: CP852 (FoxPro) vagy UTF-8 (Jegyzettömb)? | nyitott |
+| Jelentett számok takarítása | Maradjanak örökre, vagy N nap után törlődjenek (N a konfigurációs fájlban)? Évente legfeljebb néhány ezer sor. | nyitott, egyelőre nincs takarítás |
 | Státuszriport címe | A NAS neve és portja a belső hálózaton. | nyitott |
