@@ -2,7 +2,8 @@
 *	TT tablet: VV - vev‹t”rzs XML (Pegazus -> rendszer), XSD 1.5
 *------------------------------------------------------------------------------
 * DO TT2VV
-* Minden vev‹, akinek van k¢dja ‚s a neve nem "-"-vel kezd‹dik (+87).
+* Minden vev‹, akinek van k¢dja, a neve nem "-"-vel kezd‹dik, ‚s egyel‹re
+* csak akinek van ad¢sz ma (+87).
 * address = cim(IRSZAM,VAROS,UTCA)
 * Kimenet: TTXMLDIR\PEGTT\VVnnnnnn.XML
 *------------------------------------------------------------------------------
@@ -25,7 +26,7 @@ endif
 close data
 use vevo alias ve order VEVOKOD noup
 copy to (m.cTmp) fields VEVOKOD,NEV,IRSZAM,VAROS,UTCA;
-	for left(NEV,1)#"-" and !empty(VEVOKOD)
+	for left(NEV,1)#"-" and !empty(VEVOKOD) and !empty(ADOSZAM)
 use (m.cTmp) alias ttvv excl
 m.nDb=reccount()
 
