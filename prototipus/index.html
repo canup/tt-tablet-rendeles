@@ -461,19 +461,24 @@ function seed(){
     const [town,zip]=C_TOWNS[Math.floor(R()*C_TOWNS.length)], st=C_STREETS[Math.floor(R()*C_STREETS.length)];
     const id='V-'+(++cn);customers[id]={id,name,addr:zip+' '+town+', '+st+' '+(1+Math.floor(R()*88))+'.',active:true};
   }
-  const users={
-    'kovacs.peter':{u:'kovacs.peter',name:'Kovács Péter',po:'limited',bp:1000,active:true,pin:'1234',tv:1,lastLogin:t-80*MIN,lastSync:t-12*MIN,closed:{n:2,old:1,at:t-12*MIN}},
-    'nagy.anna':{u:'nagy.anna',name:'Nagy Anna',po:'none',bp:0,active:true,pin:'2468',tv:1,lastLogin:t-150*MIN,lastSync:t-150*MIN,closed:{n:0,old:0,at:t-150*MIN}},
-    'szabo.gabor':{u:'szabo.gabor',name:'Szabó Gábor',po:'free',bp:0,active:true,pin:'1357',tv:1,lastLogin:t-DAY,lastSync:t-DAY+2*3600000,closed:{n:1,old:0,at:t-DAY+2*3600000}},
-    'toth.eva':{u:'toth.eva',name:'Tóth Éva',po:'none',bp:0,active:true,pin:null,tv:1,lastLogin:null,lastSync:null,closed:null},
-    'varga.zsolt':{u:'varga.zsolt',name:'Varga Zsolt',po:'none',bp:0,active:false,pin:'9999',tv:1,lastLogin:t-40*DAY,lastSync:t-40*DAY,closed:{n:0,old:0,at:t-40*DAY}}
+  /* tabletek (D-0XX+80, +81): a Pegazus adja (FH: tabletNo, árjog, aktív); név és PIN nincs.
+     dev = a szerver által a tabletszámhoz kötött eszközazonosító (12 hexa jegy), null = még nem szinkronizált */
+  const DEV0='a1b2c3d4e5f6';   /* ennek a (01-es) tabletnek az eszközazonosítója */
+  const tablets={
+    '01':{u:'01',po:'limited',bp:1000,active:true,dev:DEV0,boundAt:t-30*DAY,reboundAt:null,lastSync:t-12*MIN,closed:{n:2,old:1,at:t-12*MIN}},
+    '02':{u:'02',po:'none',bp:0,active:true,dev:'4f0c9b2e7a13',boundAt:t-30*DAY,reboundAt:null,lastSync:t-150*MIN,closed:{n:0,old:0,at:t-150*MIN}},
+    '03':{u:'03',po:'free',bp:0,active:true,dev:'9d27e1c4b850',boundAt:t-30*DAY,reboundAt:null,lastSync:t-8*MIN,closed:{n:1,old:0,at:t-8*MIN}},
+    '04':{u:'04',po:'none',bp:0,active:true,dev:null,boundAt:null,reboundAt:null,lastSync:null,closed:null},
+    '05':{u:'05',po:'none',bp:0,active:false,dev:'c3e8a0f61d72',boundAt:t-90*DAY,reboundAt:null,lastSync:t-40*DAY,closed:{n:0,old:0,at:t-40*DAY}}
   };
   const np0=Object.keys(products).length;
-  const server={products,packages,customers,users,ver:{products:1,stock:1,customers:1,packages:1},imported:{products:t-8*3600000,stock:t-40*MIN,customers:t-8*3600000,packages:t-DAY},orders:[],seq:96,
+  const server={products,packages,customers,tablets,ver:{products:1,stock:1,customers:1,packages:1},imported:{products:t-8*3600000,stock:t-40*MIN,customers:t-8*3600000,packages:t-DAY},orders:[],seq:96,
     files:{CK:{seq:41,at:t-8*3600000,rows:np0,note:'3 új · 11 módosult · 1 inaktivált'},KS:{seq:1873,at:t-40*MIN,rows:np0+2,note:'2 ismeretlen cikk kihagyva'},VV:{seq:41,at:t-8*3600000,rows:140,note:'2 új · 5 módosult'},
-      CS:{seq:12,at:t-DAY,rows:10,note:'1 új · 2 módosult'},FH:{seq:7,at:t-8*3600000,rows:5,note:'5 felhasználó · 1 PIN-re vár'}},
+      CS:{seq:12,at:t-DAY,rows:10,note:'1 új · 2 módosult'},FH:{seq:7,at:t-8*3600000,rows:5,note:'5 tablet · 1 letiltva'}},
     errors:[{type:'KS',file:'KS001872.XML',at:t-70*MIN,msg:'Formai hiba a 112. sorban (hiányzó idézőjel), a fájl a \\TTXML\\HIBA\\ mappába került'}],
-    rn:{seq:0,files:[]},exportErrors:[]};
+    rn:{seq:0,files:[]},exportErrors:[],
+    rejects:[],   /* elutasított eszközök (device_rejects): {tb,dev,reason,first,last,attempts} */
+    rebind:{}};   /* konfigurációs fájl: rebind[tabletszám] = eszközazonosító (D-0XX+81) */
   const mk=(user,cid,lines,ageMin,flags,deliv)=>{
     const o={id:uid(),no:null,user,customerId:cid,delivery:deliv||dstr(t+DAY),note:'',lines,createdAt:t-(ageMin+20)*MIN,receivedAt:t-ageMin*MIN,status:'exported',flags:flags||[],history:[]};
     o.history.push({s:'created',at:o.createdAt,by:user});o.history.push({s:'received',at:o.receivedAt,by:null});
@@ -482,7 +487,7 @@ function seed(){
   const pl=(pid,qty,unitNet,reason)=>{const p=products[pid];return {type:'product',pid,name:p.name,qty,listNet:p.net,unitNet:unitNet??p.net,purchase:p.purchase,vat:p.vat,reason:reason||''}};
   const kl=(kid,qty)=>{const k=packages[kid];return {type:'package',kid,name:k.name,qty,items:clone(k.items).map(i=>Object.assign(i,{name:products[i.pid].name,vat:products[i.pid].vat}))}};
   const pids=Object.keys(products).filter(id=>products[id].stock>0), cids=Object.keys(customers), kids=Object.keys(packages);
-  const reps=['kovacs.peter','nagy.anna','szabo.gabor'];
+  const reps=['01','02','03'];
   const hot=cids.slice(0,18);
   const pick=a=>a[Math.floor(R()*a.length)];
   const randLines=()=>{const n=2+Math.floor(R()*7),seen=new Set(),ls=[];
@@ -499,34 +504,37 @@ function seed(){
   const tages=Array.from({length:9},()=>200+Math.floor(R()*300)).sort((a,b)=>b-a);
   for(let i=0;i<9;i++){const age=tages[i];mk(pick(reps),pick(hot),randLines(),age)}
   const oil=byName('Napraforgó-étolaj 1 l'), ab=pick(cids);
-  mk('nagy.anna',ab,[pl(byName('Ásványvíz 1,5 l, 6 db'),6),pl(byName('Mosogatószer 1 l'),4),pl(oil,10)],120,['price_changed']);
+  mk('02',ab,[pl(byName('Ásványvíz 1,5 l, 6 db'),6),pl(byName('Mosogatószer 1 l'),4),pl(oil,10)],120,['price_changed']);
   server.orders[0].lines[2].listNet=server.orders[0].lines[2].unitNet=netFromGross(849,2700);
   const cof=byName('Őrölt kávé 250 g');
-  mk('kovacs.peter',pick(cids),[pl(cof,3,netFromGross(1690,2700),'Törzsvásárlói kedvezmény'),pl(byName('Fekete tea'),6),kl('CS-01',2)],35,['price_override']);
-  mk('szabo.gabor',pick(cids),randLines(),18);
+  mk('01',pick(cids),[pl(cof,3,netFromGross(1690,2700),'Törzsvásárlói kedvezmény'),pl(byName('Fekete tea'),6),kl('CS-01',2)],35,['price_override']);
+  mk('03',pick(cids),randLines(),18);
   server.orders.sort((a,b)=>a.receivedAt-b.receivedAt);
   /* minden beérkezett rendelés azonnal RN fájlba került (D-0XX+59) */
   server.rn.seq=311;server.orders.forEach(o=>{const file='RN'+pad6(++server.rn.seq)+'.XML',at=o.receivedAt+MIN;o.rnFile=file;o.history.push({s:'exported',at,by:null,note:file});server.rn.files.unshift({file,at,count:1})});
   server.orders.reverse();
-  const ob=(cid,lines,closedMin)=>({id:uid(),customerId:cid,delivery:dstr(t+DAY),note:'',lines,user:'kovacs.peter',createdAt:t-(closedMin+15)*MIN,closedAt:t-closedMin*MIN});
+  const ob=(cid,lines,closedMin)=>({id:uid(),customerId:cid,delivery:dstr(t+DAY),note:'',lines,user:'01',createdAt:t-(closedMin+15)*MIN,closedAt:t-closedMin*MIN});
   const outbox=[ob(hot[2],randLines(),26*60),ob(hot[5],randLines(),40)];
-  const ob2=ob(hot[7],randLines(),5*60);ob2.user='szabo.gabor';outbox.push(ob2);
+  /* a 03-as tablet egy lezárt, el nem küldött rendelése (csak a jelentéséből ismert): a legnagyobb jelentett szám (+79) */
+  const ob3=ob(hot[7],randLines(),10);ob3.user='03';
   /* rendelésszámok (D-0XX+68): tabletenként és naponként 001-től, lezárási sorrendben. Ez a tablet a 01-es;
      a 02-es tablet mai 001-es száma a demóban „elveszett” (a riportban: ismeretlen) */
-  const TAB={'kovacs.peter':'01','nagy.anna':'02','szabo.gabor':'03'}, seqs={}, today=dayKey(t);
-  server.orders.map(o=>({o,tb:TAB[o.user]||'01',at:o.receivedAt-3*MIN})).concat(outbox.map(o=>({o,tb:'01',at:o.closedAt,local:true}))).sort((a,b)=>a.at-b.at)
+  const seqs={}, today=dayKey(t);
+  server.orders.map(o=>({o,tb:o.user,at:o.receivedAt-3*MIN})).concat(outbox.concat([ob3]).map(o=>({o,tb:o.user,at:o.closedAt,local:true}))).sort((a,b)=>a.at-b.at)
     .forEach(e=>{const day=dayKey(e.at),k=e.tb+day;let n=(seqs[k]||0)+1;if(e.tb==='02'&&day===today&&!seqs[k])n++;seqs[k]=n;
       const no=e.tb+'-'+day+'-'+String(n).padStart(3,'0');if(e.local)e.o.orderNo=no;else e.o.no=no;e.o.recordedAt=e.at});
-  Object.values(users).forEach(u=>{if(u.closed){u.closed.nos=outbox.filter(o=>o.user===u.u).map(o=>o.orderNo);u.closed.n=u.closed.nos.length}});
+  Object.values(tablets).forEach(x=>{if(x.closed){const ob=outbox.concat([ob3]).filter(o=>o.user===x.u);x.closed.nos=ob.map(o=>o.orderNo);x.closed.n=ob.length;x.closed.old=ob.filter(o=>t-o.closedAt>=DAY).length}});
   const tseq=seqs['01'+today]||0;
   return {
-    v:6, view:'tablet', site:'Debrecen', online:true, offsetMs:0, demoOpen:true, exportFail:false,
-    settings:{green:60,yellow:240,tabletSync:15,tokenDays:14,deliveryMin:1,importMin:30,closedWarnDays:1,qtyWarn:1000,exportRetryMin:5},
+    v:7, view:'tablet', site:'Debrecen', online:true, offsetMs:0, demoOpen:true, exportFail:false,
+    settings:{green:60,yellow:240,tabletSync:15,deliveryMin:1,importMin:30,closedWarnDays:1,qtyWarn:1000,exportRetryMin:5},
     server,
+    /* a tablet helyi adatai: tabletszám, eszközazonosító, helyi PIN lenyomata, árjog az utolsó szinkronból, zárolás (tablet-db.js 1.4) */
     tablet:{catalog:clone({products,packages,customers}),ver:clone(server.ver),stockImported:server.imported.stock,
       lastSyncOk:t-12*MIN,lastSyncAttempt:t-12*MIN,lastSyncError:null,outbox,myOrders:[],
-      known:{'kovacs.peter':{tv:1,salt:'s1',hash:pinHash('kovacs.peter','1234','s1'),at:t-80*MIN}},session:null,tabletNo:'01',orderSeq:{day:today,seq:tseq}},
-    ui:{tab:'new',ptab:'products',psearch:'',pcat:'',ofilter:'all',draft:null,modal:null,loginErr:'',loginUser:'kovacs.peter',loginPin:'1234',setupErr:''}
+      tabletNo:'01',deviceId:DEV0,pin:{salt:'s1',hash:pinHash('1234','s1'),at:t-30*DAY},rights:{po:'limited',bp:1000},locked:null,
+      session:null,orderSeq:{day:today,seq:tseq}},
+    ui:{tab:'new',ptab:'products',psearch:'',pcat:'',ofilter:'all',draft:null,modal:null,loginErr:'',loginPin:'1234',setupErr:''}
   };
 }
 function pad6(n){return String(n).padStart(6,'0')}
@@ -542,12 +550,12 @@ const FLAG={
   inactive_product:{l:'inaktív cikk'}, inactive_package:{l:'inaktív csomag'}, inactive_customer:{l:'inaktív vevő'}, past_delivery_date:{l:'lejárt szállítási dátum'}
 };
 const HIST={created:'Rögzítve a tableten',received:'Beérkezett a szerverre',exported:'Átadva a Pegazusnak',error:'Exporthiba',resent:'Újraküldve a tabletről'};
-const FTYPES=[['CK','Cikkek'],['KS','Készlet'],['VV','Vevők'],['CS','Csomagok'],['FH','Felhasználók']];
+const FTYPES=[['CK','Cikkek'],['KS','Készlet'],['VV','Vevők'],['CS','Csomagok'],['FH','Tabletek']];
 const PO_L={none:'nincs',limited:'korlátozott',free:'szabad'};
 
 /* ---------- állapot ---------- */
 let S;
-try{const raw=localStorage.getItem(STORE_KEY);S=raw?JSON.parse(raw):null;if(!S||S.v!==6)S=null}catch(e){S=null}
+try{const raw=localStorage.getItem(STORE_KEY);S=raw?JSON.parse(raw):null;if(!S||S.v!==7)S=null}catch(e){S=null}
 if(!S)S=seed();
 S.ui.modal=null;
 let syncing=false, toastTimer=null, resetArmed=false;
@@ -555,7 +563,12 @@ function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}
 
 /* ---------- üzleti logika ---------- */
 const T=()=>S.tablet, SV=()=>S.server;
-function me(){const s=T().session;return s?SV().users[s.u]:null}
+/* a bejelentkezett tablet: tabletszám és az utolsó szinkronkor kapott árjog (offline is érvényes) */
+function me(){const t=T();return t.session?{u:t.tabletNo,po:t.rights.po,bp:t.rights.bp}:null}
+/* „03-as tablet”: a toldalék a szám kiejtése szerint */
+function tabName(no){const n=+no,d=n%10,ten=Math.floor(n/10)%10;
+  const sfx=d?{1:'es',2:'es',3:'as',4:'es',5:'ös',6:'os',7:'es',8:'as',9:'es'}[d]:{1:'es',2:'as',3:'as',4:'es',5:'es',6:'as',7:'es',8:'as',9:'es'}[ten];
+  return no+'-'+sfx+' tablet'}
 function cat(){return T().catalog}
 function newDraft(){return {id:uid(),customerId:null,delivery:dstr(now()+S.settings.deliveryMin*DAY),note:'',writerNote:'',lines:[]}}
 function draft(){if(!S.ui.draft)S.ui.draft=newDraft();return S.ui.draft}
@@ -588,7 +601,7 @@ function syncLevel(){
   const t=T().lastSyncOk;if(!t)return 'red';
   const m=(now()-t)/MIN;if(m<S.settings.green)return 'green';if(m<S.settings.yellow)return 'yellow';return 'red';
 }
-function myOutbox(){const u=me();return u?T().outbox.filter(o=>o.user===u.u):[]}
+function myOutbox(){return T().outbox}   /* egy tablet – egy képviselő (D-0XX+79) */
 function isOld(o){return now()-o.closedAt>=S.settings.closedWarnDays*DAY}
 function snip(t,n){t=String(t).replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1)+'…':t}
 function lineCount(lines){return lines.reduce((s,l)=>s+l.qty,0)}
@@ -600,9 +613,10 @@ function minAllowedGross(l,u){
 }
 function chipGross(l,p){const g=Math.ceil(grossOf(l.listNet,l.vat)*(1-p/100)), mg=minAllowedGross(l,me());return mg!==null&&g<mg?mg:g}
 
-/* PIN (D-0XX+71): offline ellenőrzéshez csak lenyomat tárolódik. A prototípusban egyszerű lenyomat, az éles kódban SHA-256 (tablet-db.js hashPin). */
-function pinHash(u,pin,salt){
-  const s=salt+':'+u+':'+pin;let h1=0xdeadbeef,h2=0x41c6ce57;
+/* helyi PIN (D-0XX+80): a rendszergazda állítja be a tableten; csak lenyomat tárolódik, a szerver nem látja.
+   A prototípusban egyszerű lenyomat, az éles kódban SHA-256 (tablet-db.js hashPin). */
+function pinHash(pin,salt){
+  const s=salt+':'+pin;let h1=0xdeadbeef,h2=0x41c6ce57;
   for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
   h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
   return (h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0');
@@ -620,16 +634,17 @@ function nextOrderNo(){
 /* a szerver szinkronkor megadja a tablet aznapi legnagyobb számát: beérkezett és jelentett (+77) számok közül */
 function serverMaxSeq(tb,day){
   let m=0;const chk=no=>{if(!no)return;const p=no.split('-');if(p[0]===tb&&p[1]===day)m=Math.max(m,+p[2])};
-  SV().orders.forEach(o=>chk(o.no));Object.values(SV().users).forEach(u=>(u.closed&&u.closed.nos||[]).forEach(chk));
+  SV().orders.forEach(o=>chk(o.no));Object.values(SV().tablets).forEach(x=>(x.closed&&x.closed.nos||[]).forEach(chk));
   return m;
 }
-/* hiányzó számok (D-0XX+68, +77): a legnagyobb beérkezett sorszám alatti, be nem érkezett számok, 7 napra */
+/* hiányzó számok (D-0XX+68, +77, +79): be nem érkezett számok a legnagyobb beérkezett VAGY jelentett sorszámig, 7 napra */
 function missingNos(){
-  const sv=SV(), since=dayKey(now()-6*DAY), got={}, pend={}, out=[];
-  sv.orders.forEach(o=>{if(!o.no)return;const p=o.no.split('-');if(p[1]<since)return;const k=p[1]+'|'+p[0];(got[k]=got[k]||{})[+p[2]]=1});
-  Object.values(sv.users).forEach(u=>{if(u.closed&&u.closed.nos)u.closed.nos.forEach(n=>{pend[n]=u})});
-  Object.keys(got).sort().reverse().forEach(k=>{const [day,tb]=k.split('|'), s=got[k], max=Math.max.apply(null,Object.keys(s).map(Number));
-    for(let i=1;i<max;i++)if(!s[i]){const no=tb+'-'+day+'-'+String(i).padStart(3,'0');out.push({no,user:pend[no]||null})}});
+  const sv=SV(), since=dayKey(now()-6*DAY), got={}, top={}, pend={}, out=[];
+  const see=(no,rcv)=>{const p=no.split('-');if(p[1]<since)return;const k=p[1]+'|'+p[0];top[k]=Math.max(top[k]||0,+p[2]);if(rcv)(got[k]=got[k]||{})[+p[2]]=1};
+  sv.orders.forEach(o=>{if(o.no)see(o.no,true)});
+  Object.values(sv.tablets).forEach(x=>{if(x.closed&&x.closed.nos)x.closed.nos.forEach(n=>{pend[n]=x;see(n,false)})});
+  Object.keys(top).sort().reverse().forEach(k=>{const [day,tb]=k.split('|'), s=got[k]||{};
+    for(let i=1;i<=top[k];i++)if(!s[i]){const no=tb+'-'+day+'-'+String(i).padStart(3,'0');out.push({no,user:pend[no]||null})}});
   return out;
 }
 
@@ -683,26 +698,51 @@ function serverReceive(o){
 }
 function reportClosed(su){
   /* a tablet szinkronkor jelenti a lezárt, el nem küldött rendeléseinek számát (D-0XX+65) */
-  const ob=T().outbox.filter(o=>o.user===su.u);
+  const ob=T().outbox;
   su.closed={n:ob.length,old:ob.filter(isOld).length,at:now(),nos:ob.map(o=>o.orderNo)};   /* +77: a váró rendelések számai is */
 }
 
+/* a szinkronkérés ellenőrzése a szerveren (schema.sql 2.2, D-0XX+80, +81): tabletszám, letiltás, eszközkötés, rebind.
+   Visszaad: {ok:true, x} vagy {ok:false, reason} – elutasításkor a device_rejects bejegyzése is megtörténik */
+function serverCheck(tb,dev){
+  const sv=SV(), x=sv.tablets[tb];let reason=null;
+  if(!x)reason='unknown_tablet';
+  else if(!x.active)reason='inactive';
+  else if(!x.dev){x.dev=dev;x.boundAt=now()}
+  else if(x.dev!==dev){if(sv.rebind[tb]===dev){x.dev=dev;x.reboundAt=now()}else reason='other_device'}
+  if(reason){
+    const r=sv.rejects.find(r=>r.tb===tb&&r.dev===dev);
+    if(r)Object.assign(r,{reason,last:now(),attempts:r.attempts+1});else sv.rejects.unshift({tb,dev,reason,first:now(),last:now(),attempts:1});
+    return {ok:false,reason};
+  }
+  sv.rejects=sv.rejects.filter(r=>!(r.tb===tb&&r.dev===dev));
+  return {ok:true,x};
+}
+const LOCK={
+  inactive:{h:'A tablet le van tiltva',p:'Az iroda a Pegazusban letiltotta ezt a tabletszámot.'},
+  other_device:{h:'Ez az eszköz nincs engedélyezve',p:'A szerver ezt a tabletszámot egy másik eszközhöz kötötte (például újratelepítés vagy a böngészőadatok törlése után, vagy mert egy másik tablet is ezt a számot kapta).'},
+  unknown_tablet:{h:'Ismeretlen tabletszám',p:'Ez a tabletszám nem szerepel a rendszerben (FH fájl).'}
+};
+/* elutasítás: a tablet teljesen zárol (D-0XX+82); a lezárt, el nem küldött rendelések megmaradnak */
+function lockTablet(reason){
+  const t=T();t.locked={reason,at:now()};t.session=null;t.lastSyncError=LOCK[reason].h;S.ui.modal=null;S.ui.tab='new';
+}
 function doSync(manual){
   const t=T();
   if(syncing)return;
-  if(!t.session){return}
+  if(!t.session&&!t.locked)return;
   t.lastSyncAttempt=now();
   if(!S.online){t.lastSyncError='Nincs internetkapcsolat';save();render();if(manual)toast('Nincs internetkapcsolat. A szinkron később automatikusan megtörténik.');return}
   syncing=true;render();
   setTimeout(()=>{
     syncing=false;
-    const sv=SV(), su=sv.users[t.session.u];
-    if(!su||!su.active||su.tv!==t.session.tv){
-      /* új PIN, törölt PIN vagy letiltás: kijelentkeztetés a következő szinkronnál (D-0XX+71) */
-      t.session=null;delete t.known[su?su.u:''];S.ui.tab='new';S.ui.modal=null;
-      t.lastSyncError='A bejelentkezés érvénytelen lett';if(su){S.ui.loginUser=su.u;S.ui.loginPin=''}
-      save();render();toast(!su||!su.active?'A fiókodat letiltották. Fordulj az irodához.':!su.pin?'A PIN-edet törölték. Kérj újat az irodától.':'Új PIN-t kaptál az irodától. Lépj be az új PIN-nel.');return;
+    const sv=SV(), chk=serverCheck(t.tabletNo,t.deviceId);
+    if(!chk.ok){
+      const was=t.locked&&t.locked.reason===chk.reason;lockTablet(chk.reason);save();render();
+      toast(was?'A szerver továbbra is elutasítja a tabletet.':'A tablet zárolva: '+LOCK[chk.reason].h.toLowerCase()+'. Szólj a rendszergazdának.');return;
     }
+    const su=chk.x, unlocked=!!t.locked;
+    t.locked=null;t.rights={po:su.po,bp:su.bp};
     let dl=0;
     ['products','stock','customers','packages'].forEach(k=>{if(t.ver[k]!==sv.ver[k]){t.ver[k]=sv.ver[k];dl++}});
     if(dl){t.catalog=clone({products:sv.products,packages:sv.packages,customers:sv.customers})}
@@ -713,7 +753,8 @@ function doSync(manual){
     {const cur=t.orderSeq;   /* a sorszám csak nőhet (D-0XX+68) */
      if(!cur||cur.day!==dk)t.orderSeq={day:dk,seq:srv};else if(cur.seq<srv)cur.seq=srv}
     save();render();
-    if(manual||dl)toast('Szinkron kész'+(dl?' · '+dl+' adatkészlet frissült':''));
+    if(unlocked)toast('A szerver újra elfogadta a tabletet. Lépj be a PIN-nel.');
+    else if(manual||dl)toast('Szinkron kész'+(dl?' · '+dl+' adatkészlet frissült':''));
   },900);
 }
 
@@ -737,7 +778,9 @@ function demoBar(){
     '<button data-act="time" data-m="60" title="Az idő előretekerése">'+I.clock+' +1 óra</button>'+
     '<button data-act="time" data-m="1440">+1 nap</button>'+
     '<button data-act="import" title="Árváltozás és új készlet érkezik a Pegazusból (CK és KS fájl)">'+I.db+' Pegazus-import</button>'+
-    '<button data-act="fh" title="A Pegazus új PIN-t ad Kovács Péternek (FH fájl)">'+I.db+' FH: új PIN</button>'+
+    '<button data-act="fh" title="A Pegazus letiltja vagy újra engedélyezi a 01-es tabletet (FH fájl, active)">'+I.db+(SV().tablets['01'].active?' FH: 01 letiltása':' FH: 01 engedélyezése')+'</button>'+
+    '<button data-act="twin" title="Egy másik eszköz is a 01-es tabletszámmal szinkronizálna: a szerver elutasítja">'+I.alert+' Másik tablet 01-es számmal</button>'+
+    '<button data-act="rebind" title="A rendszergazda a konfigurációs fájlban a legutóbb elutasított eszközhöz köti a tabletszámot (rebind)">'+I.edit+' Konfig: rebind</button>'+
     '<button data-act="exportfail" class="'+(S.exportFail?'armed':'')+'" aria-pressed="'+!!S.exportFail+'" title="A TTXML mappa nem írható: az export hibára fut">'+I.alert+(S.exportFail?' Exporthiba: be':' Exporthiba: ki')+'</button>'+
     '<button data-act="reinstall" title="A tablet helyi adatai törlődnek, mint újratelepítéskor">'+I.reset+' Újratelepítés</button>'+
     '<span class="sp"></span>'+
@@ -749,27 +792,40 @@ function demoBar(){
 
 /* ----- tablet ----- */
 function tabletView(){
-  if(!T().tabletNo)return setupView();
-  if(!T().session)return loginView();
+  const t=T();
+  if(!t.tabletNo||!t.pin)return setupView();
+  if(t.locked)return lockView();
+  if(!t.session)return loginView();
   return '<div class="screen'+(S.ui.tab==='new'?' order':'')+'">'+tabletHeader()+subBar()+(S.ui.tab==='new'?orderView():S.ui.tab==='send'?sendView():myOrdersView())+'</div>';
 }
+/* belépés csak a helyi PIN-nel (D-0XX+80): felhasználónév nincs, internet nem kell, időkorlát nincs */
 function loginView(){
-  const ui=S.ui;
-  const demoUsers=Object.values(SV().users).filter(x=>x.active);
+  const ui=S.ui, t=T();
   return '<div class="screen"><div class="login">'+loginBrand()+
    '<div class="login-form-wrap gut">'+
      '<form class="login-form" data-form="login" autocomplete="off">'+
-       '<div style="display:flex;align-items:flex-start;gap:12px"><div style="display:flex;flex-direction:column;gap:6px;flex:1"><h2>Bejelentkezés</h2><p class="muted" style="margin:0">Felhasználónév és PIN; a PIN-t az irodától kapod. Az első bejelentkezéshez internetkapcsolat kell, utána '+S.settings.tokenDays+' napig offline is működik.</p></div><button type="button" class="icon-btn" data-act="admin" aria-label="Beállítások">'+I.gear+'</button></div>'+
-       '<div class="field"><label for="lu">Felhasználónév</label><input class="input" id="lu" name="u" value="'+esc(ui.loginUser||'')+'" autocapitalize="off"></div>'+
-       '<div class="field"><label for="lp">PIN</label><input class="input" id="lp" name="p" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="'+esc(ui.loginPin||'')+'" style="letter-spacing:.3em"></div>'+
+       '<div style="display:flex;align-items:flex-start;gap:12px"><div style="display:flex;flex-direction:column;gap:6px;flex:1"><h2>Bejelentkezés</h2><p class="muted" style="margin:0">'+esc(tabName(t.tabletNo))+'. Add meg a tablet PIN-jét; a rendszergazdától kapod. Internet nélkül is működik.</p></div><button type="button" class="icon-btn" data-act="admin" aria-label="Beállítások">'+I.gear+'</button></div>'+
+       '<div class="field"><label for="lp">PIN</label><input class="input" id="lp" name="p" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="'+esc(ui.loginPin||'')+'" style="letter-spacing:.3em;height:60px;font-size:24px" data-autofocus></div>'+
        (ui.loginErr?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(ui.loginErr)+'</span></div>':'')+
        '<button class="btn primary" type="submit" style="height:56px;font-size:17px">Bejelentkezés</button>'+
-       '<div class="chip '+(S.online?'ok':'warn')+'" style="align-self:flex-start;padding:8px 12px">'+(S.online?I.wifi+' Online · a szerver elérhető':I.wifioff+' Offline · csak korábban belépett felhasználó léphet be')+'</div>'+
-       '<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Mintafelhasználók (koppintásra a PIN-t is kitölti)</span><div class="demo-users">'+
-         demoUsers.map(x=>'<button type="button" data-act="fill-user" data-u="'+x.u+'">'+esc(x.name)+' · '+(x.po==='limited'?'max. '+pctTxt(x.bp)+'%':({none:'nincs árjog',free:'szabad ár'})[x.po])+' · '+(x.pin?'PIN: '+esc(x.pin):'PIN-re vár')+'</button>').join('')+
-       '</div></div>'+
+       '<div class="chip '+(S.online?'ok':'warn')+'" style="align-self:flex-start;padding:8px 12px">'+(S.online?I.wifi+' Online · a szerver elérhető':I.wifioff+' Offline · a belépés így is működik')+'</div>'+
+       '<span class="lbl">Mintaadat: a 01-es tablet PIN-je 1234 (a Beállításokban módosítható; rendszergazda-PIN: 12358)</span>'+
      '</form>'+
-     '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.1 · tablet '+esc(T().tabletNo||'–')+'</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+     '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.2 · '+esc(tabName(t.tabletNo))+'</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+   '</div></div></div>';
+}
+/* zárolás (D-0XX+80, +82): letiltás, ismeretlen tabletszám vagy másik eszköz – belépni sem lehet */
+function lockView(){
+  const t=T(), L=LOCK[t.locked.reason], n=t.outbox.length;
+  return '<div class="screen"><div class="login">'+loginBrand()+
+   '<div class="login-form-wrap gut"><div class="login-form">'+
+     '<div style="display:flex;align-items:flex-start;gap:12px"><div style="display:flex;flex-direction:column;gap:6px;flex:1"><h2>'+I.lock+' '+esc(L.h)+'</h2><p class="muted" style="margin:0">'+esc(L.p)+' A tablet a következő sikeres szinkronig zárolva marad. Szólj a rendszergazdának.</p></div><button type="button" class="icon-btn" data-act="admin" aria-label="Beállítások">'+I.gear+'</button></div>'+
+     '<div class="kv"><div><span>Tablet</span><b>'+esc(tabName(t.tabletNo))+'</b></div><div><span>Eszközazonosító</span><b class="mono">'+esc(t.deviceId)+'</b></div></div>'+
+     '<div class="note '+(n?'warn':'info')+'">'+I.up+'<span>'+(n?n+' lezárt, el nem küldött rendelés a tableten van; megmarad, és a zár feloldása után elküldhető.':'Nincs el nem küldött rendelés a tableten.')+'</span></div>'+
+     '<span class="muted small">Zárolva: '+esc(hhmm(t.locked.at)+' · '+ago(t.locked.at))+'. A tablet '+S.settings.tabletSync+' percenként magától is újrapróbálja.</span>'+
+     '<button class="btn primary'+(syncing?' spin':'')+'" data-act="sync" style="height:56px;font-size:17px">'+I.sync+' Újrapróbálás most</button>'+
+   '</div>'+
+   '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.2</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
    '</div></div></div>';
 }
 function loginBrand(){
@@ -779,12 +835,16 @@ function loginBrand(){
      '<span class="site-pill">'+I.pin+esc(S.site)+' telephely</span></div>'+
      '<span class="small" style="opacity:.8">Tisza-Trade Kft. · belső használatra</span></div>';
 }
-/* első indítás: tabletszám (D-0XX+75); később csak a Beállításokban, rendszergazda-PIN-nel */
+/* első indítás (D-0XX+75, +83): a rendszergazda egy képernyőn adja meg a tabletszámot és a képviselő PIN-jét, rendszergazda-PIN nélkül */
 function setupView(){
+  const t=T();
   return '<div class="screen"><div class="login">'+loginBrand()+'<div class="login-form-wrap gut"><form class="login-form" data-form="setup" autocomplete="off">'+
-   '<div style="display:flex;flex-direction:column;gap:6px"><h2>Tablet beállítása</h2><p class="muted" style="margin:0">Első indítás. Add meg a tablet számát (01–99); telepítéskor a rendszergazda adja meg. A rendelésszámok ezzel kezdődnek (például '+esc('01-'+dayKey(now())+'-001')+'). Később csak a Beállításokban módosítható, rendszergazda-PIN-nel.</p></div>'+
-   '<div class="field"><label for="tn">Tabletszám</label><input class="input" id="tn" name="tn" inputmode="numeric" pattern="[0-9]*" maxlength="2" style="width:120px;font-size:22px;font-weight:600;letter-spacing:.1em" data-autofocus></div>'+
+   '<div style="display:flex;flex-direction:column;gap:6px"><h2>Tablet beállítása</h2><p class="muted" style="margin:0">Első indítás – a rendszergazda tölti ki. A tabletszám (01–99) a rendelésszámok eleje (például '+esc('01-'+dayKey(now())+'-001')+'); a PIN-nel lép be a képviselő. Később mindkettő csak a Beállításokban módosítható, rendszergazda-PIN-nel.</p></div>'+
+   '<div class="field"><label for="tn">Tabletszám</label><input class="input" id="tn" name="tn" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="'+esc(t.tabletNo||'')+'" style="width:120px;font-size:22px;font-weight:600;letter-spacing:.1em" data-autofocus></div>'+
+   '<div style="display:flex;gap:12px;flex-wrap:wrap"><div class="field" style="flex:1;min-width:140px"><label for="sp1">PIN (4–6 számjegy)</label><input class="input" id="sp1" name="p1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="letter-spacing:.3em"></div>'+
+   '<div class="field" style="flex:1;min-width:140px"><label for="sp2">PIN még egyszer</label><input class="input" id="sp2" name="p2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="letter-spacing:.3em"></div></div>'+
    (S.ui.setupErr?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(S.ui.setupErr)+'</span></div>':'')+
+   '<span class="muted small">Eszközazonosító: <span class="mono">'+esc(t.deviceId)+'</span> (telepítéskor készül; a szerver ehhez köti a tabletszámot)</span>'+
    '<button class="btn primary" type="submit" style="height:56px;font-size:17px">Mentés</button></form></div></div></div>';
 }
 function syncBadge(){
@@ -798,7 +858,7 @@ function pendBadge(){
   return '<button id="pendbadge" class="stat pend'+(n===0?' zero':'')+(old?' alarm':'')+'" data-act="tab" data-t="send">'+(old?I.alert:I.up)+'<span>'+(n?n+' küldésre vár'+(old?' · '+old+' régi':''):'Nincs küldésre váró')+'</span></button>';
 }
 function tabletHeader(){
-  const u=me(), ini=u.name.split(' ').map(s=>s[0]).join('').slice(0,2);
+  const u=me();
   return '<header class="tbar"><div class="tbar-in gut">'+
    '<div class="logo-pill"><img src="'+LOGO_TT+'" alt="Tisza-Trade Kft."></div>'+
    '<div class="ttl"><b>Rendelésfelvétel</b><span>'+esc(S.site)+' telephely</span></div>'+
@@ -806,7 +866,7 @@ function tabletHeader(){
    '<span class="sp"></span>'+syncBadge()+pendBadge()+
    '<button class="syncbtn'+(syncing?' spin':'')+'" data-act="sync" aria-label="Szinkronizálás most">'+I.sync+'</button>'+
    '<button class="syncbtn" data-act="admin" aria-label="Beállítások">'+I.gear+'</button>'+
-   '<div class="who"><div class="avatar" aria-hidden="true">'+esc(ini)+'</div><span class="nm">'+esc(u.name)+'</span><button data-act="logout" aria-label="Kijelentkezés">'+I.out+'</button></div>'+
+   '<div class="who"><div class="avatar" aria-hidden="true">'+esc(u.u)+'</div><span class="nm">'+esc(tabName(u.u))+'</span><button data-act="logout" aria-label="Kijelentkezés">'+I.out+'</button></div>'+
   '</div></header>';
 }
 function subBar(){
@@ -957,7 +1017,7 @@ function modalView(){
       '<div class="acts">'+(d.writerNote?'<button class="btn danger" data-act="wnote-clear">Törlés</button>':'')+'<button class="btn primary" data-act="close">Kész</button></div>';
   }
   if(m.kind==='admin'){
-    /* Beállítások rendszergazda-PIN-nel (D-0XX+78): tabletszám (+75); minden későbbi tablet-beállítás ide kerül */
+    /* Beállítások rendszergazda-PIN-nel (D-0XX+78): tabletszám (+75), a képviselő PIN-je (+80); minden későbbi tablet-beállítás ide kerül */
     const t=T(), sq=t.orderSeq, er=m.err?'<div class="errtxt" role="alert">'+I.alert+'<span>'+esc(m.err)+'</span></div>':'';
     inner=!m.ok?
       '<div><h2 id="mt">Beállítások</h2><span class="muted">Rendszergazdai belépés</span></div>'+
@@ -966,8 +1026,10 @@ function modalView(){
       :
       '<div><h2 id="mt">Beállítások</h2><span class="muted">Rendszergazda · a tablet helyi beállításai</span></div>'+
       '<div class="field"><label for="atn">Tabletszám (01–99)</label><input class="input" id="atn" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="'+esc(t.tabletNo||'')+'" style="width:120px;font-size:20px;font-weight:600"></div>'+
-      '<div class="kv"><div><span>Mai utolsó kiadott sorszám</span><b class="mono">'+(sq&&sq.day===dayKey(now())?String(sq.seq).padStart(3,'0'):'–')+'</b></div><div><span>Verzió</span><b>v1.1</b></div></div>'+
-      '<div class="note warn">'+I.warn+'<span>A tabletszám módosítása a már lezárt rendelések számát nem érinti. Két tablet ne kapja ugyanazt a számot.</span></div>'+er+
+      '<div style="display:flex;gap:12px;flex-wrap:wrap"><div class="field" style="flex:1;min-width:140px"><label for="ap1">Új PIN (4–6 számjegy)</label><input class="input" id="ap1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="üresen: marad" style="letter-spacing:.3em"></div>'+
+      '<div class="field" style="flex:1;min-width:140px"><label for="ap2">Új PIN még egyszer</label><input class="input" id="ap2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="letter-spacing:.3em"></div></div>'+
+      '<div class="kv"><div><span>Mai utolsó kiadott sorszám</span><b class="mono">'+(sq&&sq.day===dayKey(now())?String(sq.seq).padStart(3,'0'):'–')+'</b></div><div><span>Eszközazonosító</span><b class="mono" style="font-size:15px">'+esc(t.deviceId)+'</b></div><div><span>Verzió</span><b>v1.2</b></div></div>'+
+      '<div class="note warn">'+I.warn+'<span>A tabletszám módosítása a már lezárt rendelések számát nem érinti. Ha a szám már egy másik eszközhöz kötött, a szerver ezt a tabletet elutasítja.</span></div>'+er+
       '<div class="acts"><button class="btn" data-act="close">Mégse</button><button class="btn primary" data-act="admin-save">Mentés</button></div>';
   }
   if(m.kind==='qty0'){
@@ -995,8 +1057,8 @@ function modalView(){
     if(!S.online)body='<div class="note warn">'+I.wifioff+'<span>Az előző rendelés csak internetkapcsolattal tekinthető meg.</span></div>';
     else{
       const list=SV().orders.filter(o=>o.customerId===d.customerId).sort((a,b)=>b.receivedAt-a.receivedAt).slice(0,5);
-      body=list.length?'<div style="display:flex;flex-direction:column;gap:10px">'+list.map((o,ix)=>{const st=STATUS[o.status],u=SV().users[o.user];
-        return '<details class="prev"'+(ix===0?' open':'')+'><summary><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b>'+esc(fmtDate(dstr(o.receivedAt)))+' · '+esc(o.no)+'</b><span class="small muted">'+esc(u?u.name:o.user)+' · '+o.lines.length+' sor</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b>'+ft(totals(o.lines).gross)+'</b><span class="chip sq '+st.c+'">'+st.l+'</span></span></summary>'+
+      body=list.length?'<div style="display:flex;flex-direction:column;gap:10px">'+list.map((o,ix)=>{const st=STATUS[o.status];
+        return '<details class="prev"'+(ix===0?' open':'')+'><summary><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b>'+esc(fmtDate(dstr(o.receivedAt)))+' · '+esc(o.no)+'</b><span class="small muted">'+esc(tabName(o.user))+' · '+o.lines.length+' sor</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b>'+ft(totals(o.lines).gross)+'</b><span class="chip sq '+st.c+'">'+st.l+'</span></span></summary>'+
           '<div class="mlines prevlines">'+o.lines.map(l=>'<div><span>'+l.qty+' × '+(l.type==='package'?'<span class="tag">Csomag</span> ':'')+esc(l.name)+'</span><b>'+ft(lineGross(l))+'</b></div>').join('')+'</div></details>'}).join('')+'</div>'
         :'<div class="empty">Ennek a vevőnek még nincs tableten rögzített rendelése.</div>';
     }
@@ -1032,19 +1094,20 @@ function priceErr(){
 /* ----- státuszriport (D-0XX+62): csak olvasható, belépés nélkül, belső hálózaton ----- */
 function lvOf(ms){if(!ms)return ['bad','még nem volt'];const m=(now()-ms)/MIN;return [m<S.settings.green?'ok':m<S.settings.yellow?'warn':'bad',hhmm(ms)+' · '+ago(ms)]}
 function lastSubmit(u){const o=SV().orders.find(x=>x.user===u);return o?o.receivedAt:null}
-function acctOf(x){return !x.active?['bad','Letiltva']:!x.pin?['warn','PIN-re vár']:['ok','Aktív']}
+function acctOf(x){return !x.active?['bad','Letiltva']:!x.dev?['warn','Még nem szinkronizált']:['ok','Aktív']}
+const REJ={other_device:'Másik eszközhöz kötött szám',unknown_tablet:'Ismeretlen tabletszám',inactive:'Letiltott tablet'};
 function rightOf(x){return x.po==='limited'?'korlátozott, max. '+pctTxt(x.bp)+'%':PO_L[x.po]}
 function reportData(){
   const sv=SV(), today=dstr(now()), tod=sv.orders.filter(o=>dstr(o.receivedAt)===today);
-  return {sv,tod,errs:sv.orders.filter(o=>o.status==='error'),miss:missingNos(),flagged:tod.filter(o=>o.flags.length).length,last:sv.rn.files[0],reps:Object.values(sv.users).sort((a,b)=>(b.active-a.active)||a.name.localeCompare(b.name,'hu'))};
+  return {sv,tod,errs:sv.orders.filter(o=>o.status==='error'),miss:missingNos(),flagged:tod.filter(o=>o.flags.length).length,last:sv.rn.files[0],reps:Object.values(sv.tablets).sort((a,b)=>(b.active-a.active)||a.u.localeCompare(b.u)),rej:sv.rejects.slice().sort((a,b)=>b.last-a.last)};
 }
 function reportView(){
-  const {sv,tod,errs,miss,flagged,last,reps}=reportData(), s=S.settings;
+  const {sv,tod,errs,miss,flagged,last,reps,rej}=reportData(), s=S.settings;
   return '<div class="report"><main class="amain gut">'+
    '<div class="rhead"><div class="logo-pill"><img src="'+LOGO_TT+'" alt="Tisza-Trade Kft."></div>'+
      '<div style="display:flex;flex-direction:column;gap:2px;margin-right:auto"><h1>Rendelésfelvétel · Státusz</h1><span class="muted">'+esc(S.site)+' telephely · frissítve '+hhmm(now())+'</span></div>'+
      '<span class="chip mut ro">'+I.lock+' Csak olvasható</span><button class="btn sm" data-act="txt">STATUSZ.TXT megtekintése</button></div>'+
-   '<div class="note info">'+I.wifi+'<span>A belső hálózatról, belépés nélkül érhető el (http). A rendelésekről és a felhasználókról a Pegazusban döntenek; itt semmi nem módosítható.</span></div>'+
+   '<div class="note info">'+I.wifi+'<span>A belső hálózatról, belépés nélkül érhető el (http). A rendelésekről és a tabletekről a Pegazusban döntenek; itt semmi nem módosítható.</span></div>'+
 
    '<section class="rsec" aria-labelledby="h-imp"><h2 id="h-imp">Adatátvétel a Pegazusból</h2>'+
    '<div class="tbl tbl-imp"><div class="tbl-in"><div class="tr th g-imp"><span>Adat</span><span>Utolsó fájl</span><span>Feldolgozva</span><span class="r">Rekord</span><span>Megjegyzés</span><span>Eredmény</span></div>'+
@@ -1061,27 +1124,32 @@ function reportView(){
    '</div></section>'+
 
    '<section class="rsec" aria-labelledby="h-miss"><h2 id="h-miss">Hiányzó rendelésszámok</h2>'+
-   '<span class="muted small">Az elmúlt 7 nap, tabletenként és naponként: a legnagyobb beérkezett sorszám alatti, be nem érkezett számok. „A tableten vár”: a tablet szinkronkor jelentette, hogy lezárva, küldésre vár. „Ismeretlen”: egy tablet sem jelentette (például törölt tárhely vagy elveszett tablet).</span>'+
-   '<div class="panel" style="gap:8px">'+(miss.length?'<ul class="errlist">'+miss.map(m=>'<li><span class="mono">'+esc(m.no)+'</span>'+(m.user?'<span class="chip sq warn">A tableten vár</span><span class="muted small">'+esc(m.user.name)+' · jelentve '+esc(hhmm(m.user.closed.at))+'</span>':'<span class="chip sq bad">Ismeretlen</span>')+'</li>').join('')+'</ul>':'<span class="muted">Nincs hiányzó szám.</span>')+'</div>'+
+   '<span class="muted small">Az elmúlt 7 nap, tabletenként és naponként: be nem érkezett számok a legnagyobb beérkezett vagy jelentett sorszámig. „A tableten vár”: a tablet szinkronkor jelentette, hogy lezárva, küldésre vár. „Ismeretlen”: egy tablet sem jelentette (például törölt tárhely vagy elveszett tablet).</span>'+
+   '<div class="panel" style="gap:8px">'+(miss.length?'<ul class="errlist">'+miss.map(m=>'<li><span class="mono">'+esc(m.no)+'</span>'+(m.user?'<span class="chip sq warn">A tableten vár</span><span class="muted small">'+esc(tabName(m.user.u))+' · jelentve '+esc(hhmm(m.user.closed.at))+'</span>':'<span class="chip sq bad">Ismeretlen</span>')+'</li>').join('')+'</ul>':'<span class="muted">Nincs hiányzó szám.</span>')+'</div>'+
    (errs.length?'<div class="panel" style="gap:8px"><h2 style="font-size:15px">Exporthibás rendelések</h2><ul class="errlist">'+errs.map(o=>'<li><span class="chip sq bad">Exporthiba</span><span class="mono">'+esc(o.no)+'</span><span>'+esc(o.exportError||'')+'</span><span class="muted small">következő próbálkozás '+esc(hhmm(o.nextTry))+'</span></li>').join('')+'</ul></div>':'')+
    '</section>'+
-   '<section class="rsec" aria-labelledby="h-reps"><h2 id="h-reps">Képviselők</h2>'+
-   '<span class="muted small">A felhasználókat és a PIN-t a Pegazus adja (FH fájl), itt nem szerkeszthetők. PIN nélkül a képviselő nem tud belépni („PIN-re vár”).</span>'+
-   '<div class="tbl tbl-reps"><div class="tbl-in"><div class="tr th g-reps"><span>Képviselő</span><span>Árjog</span><span>Fiók</span><span>Utolsó teljes szinkron</span><span>Lezárt, el nem küldött</span><span>Utolsó beküldés</span></div>'+
+   '<section class="rsec" aria-labelledby="h-reps"><h2 id="h-reps">Tabletek</h2>'+
+   '<span class="muted small">Egy tablet = egy képviselő. A tableteket és az árjogot a Pegazus adja (FH fájl), itt nem szerkeszthetők; név nincs, a PIN csak a tableten van. A szám alatt az eszköz, amelyhez a szerver a tabletszámot kötötte.</span>'+
+   '<div class="tbl tbl-reps"><div class="tbl-in"><div class="tr th g-reps"><span>Tablet</span><span>Árjog</span><span>Állapot</span><span>Utolsó teljes szinkron</span><span>Lezárt, el nem küldött</span><span>Utolsó beküldés</span></div>'+
    reps.map(x=>{const [lc,lt]=x.active?lvOf(x.lastSync):['mut','–'], [ac,at]=acctOf(x), ls=lastSubmit(x.u), cl=x.closed;
      const ccell=!x.active||!cl?'<span class="muted">–</span>':cl.n?'<span class="chip sq '+(cl.old?'bad':'warn')+'">'+cl.n+' db'+(cl.old?' · '+cl.old+' régi':'')+'</span> <span class="small muted">jelentve '+esc(hhmm(cl.at))+'</span>':'<span class="muted">0</span> <span class="small muted">jelentve '+esc(hhmm(cl.at))+'</span>';
-     return '<div class="tr g-reps"'+(x.active?'':' style="color:var(--fg-2)"')+'><span style="display:flex;flex-direction:column"><b style="font-weight:600">'+esc(x.name)+'</b><span class="small muted">'+esc(x.u)+'</span></span><span>'+esc(rightOf(x))+'</span><span><span class="chip sq '+ac+'">'+at+'</span></span><span>'+(x.active?'<span class="chip sq '+lc+'"><span class="dot" aria-hidden="true"></span>'+esc(lt)+'</span>':'–')+'</span><span>'+ccell+'</span><span class="muted">'+(ls?esc(rel(ls)):'–')+'</span></div>'}).join('')+
+     return '<div class="tr g-reps"'+(x.active?'':' style="color:var(--fg-2)"')+'><span style="display:flex;flex-direction:column"><b style="font-weight:600">'+esc(tabName(x.u))+'</b><span class="small muted mono">'+(x.dev?esc(x.dev)+(x.reboundAt?' · átkötve '+esc(rel(x.reboundAt)):''):'nincs eszköz')+'</span></span><span>'+esc(rightOf(x))+'</span><span><span class="chip sq '+ac+'">'+at+'</span></span><span>'+(x.active?'<span class="chip sq '+lc+'"><span class="dot" aria-hidden="true"></span>'+esc(lt)+'</span>':'–')+'</span><span>'+ccell+'</span><span class="muted">'+(ls?esc(rel(ls)):'–')+'</span></div>'}).join('')+
    '</div></div></section>'+
 
+   '<section class="rsec" aria-labelledby="h-rej"><h2 id="h-rej">Elutasított eszközök</h2>'+
+   '<span class="muted small">A szerver ezeket a szinkronkéréseket elutasította, a tablet zárolva van. Engedélyezés (például újratelepítés után): a konfigurációs fájlban <span class="mono">rebind["01"] = "eszközazonosító"</span>; a következő szinkron átköti, a régi eszköz ettől kezdve elutasított.</span>'+
+   '<div class="panel" style="gap:8px">'+(rej.length?'<ul class="errlist">'+rej.map(r=>'<li><span class="chip sq bad">'+esc(REJ[r.reason])+'</span><b>'+esc(tabName(r.tb))+'</b><span class="mono">'+esc(r.dev)+'</span><span class="muted small">'+(r.reason==='other_device'&&sv.tablets[r.tb]?'kötött eszköz: '+esc(sv.tablets[r.tb].dev)+' · ':'')+'első '+esc(hhmm(r.first))+' · utolsó '+esc(hhmm(r.last)+' · '+ago(r.last))+' · '+r.attempts+' próbálkozás'+(sv.rebind[r.tb]===r.dev?' · rebind beállítva, a következő szinkronnál átköt':'')+'</span></li>').join('')+'</ul>':'<span class="muted">Nincs elutasított eszköz.</span>')+'</div>'+
+   '</section>'+
+
    '<section class="rsec" aria-labelledby="h-set"><h2 id="h-set">Beállítások</h2><span class="muted small">A konfigurációs fájlból (a NAS-on); a felületen nem módosíthatók.</span><div class="kpis">'+
-    [['Színjelzés: zöld / sárga határ',s.green+' / '+s.yellow+' perc'],['Tablet automatikus szinkron',s.tabletSync+' perc'],['Pegazus-fájlok ellenőrzése',s.importMin+' perc'],['Offline bejelentkezés',s.tokenDays+' nap'],['Exportújrapróbálás hiba esetén',s.exportRetryMin+' perc'],['Legkorábbi kért szállítás',s.deliveryMin+' nap múlva'],['Figyelmeztetés el nem küldött lezárt rendelésre',s.closedWarnDays+' nap után'],['Figyelmeztetés nagy mennyiségre',huInt.format(s.qtyWarn)+' felett']]
+    [['Színjelzés: zöld / sárga határ',s.green+' / '+s.yellow+' perc'],['Tablet automatikus szinkron',s.tabletSync+' perc'],['Pegazus-fájlok ellenőrzése',s.importMin+' perc'],['Eszközkötés felülírása (rebind)',Object.keys(sv.rebind).length?Object.entries(sv.rebind).map(([k,v])=>k+' → '+v).join(', '):'nincs'],['Exportújrapróbálás hiba esetén',s.exportRetryMin+' perc'],['Legkorábbi kért szállítás',s.deliveryMin+' nap múlva'],['Figyelmeztetés el nem küldött lezárt rendelésre',s.closedWarnDays+' nap után'],['Figyelmeztetés nagy mennyiségre',huInt.format(s.qtyWarn)+' felett']]
      .map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b style="font-size:18px">'+esc(v)+'</b></div>').join('')+
    '</div></section>'+
-   '<div class="dev" style="justify-content:flex-end"><span>Fejlesztő: Canup Bt. · v1.1</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+   '<div class="dev" style="justify-content:flex-end"><span>Fejlesztő: Canup Bt. · v1.2</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
   '</main></div>';
 }
 function reportText(){
-  const {sv,tod,errs,miss,flagged,last,reps}=reportData(), d=new Date(now());
+  const {sv,tod,errs,miss,flagged,last,reps,rej}=reportData(), d=new Date(now());
   const P=(x,n)=>{x=String(x);return x.length>=n?x.slice(0,n-1)+' ':x+' '.repeat(n-x.length)}, L=(x,n)=>{x=String(x);return x.length>=n?x:' '.repeat(n-x.length)+x};
   const ts=ms=>ms?dstr(ms)+' '+hhmm(ms):'-';
   const out=['TT RENDELESFELVETEL - STATUSZ   '+S.site+' telephely','Keszult: '+ts(now()),'',
@@ -1092,9 +1160,13 @@ function reportText(){
   out.push('','RENDELESEK A PEGAZUSNAK','Ma beerkezett rendeles: '+tod.length+(flagged?' ('+flagged+' jelzessel)':''),
     'Utolso RN fajl: '+(last?last.file+'  '+ts(last.at)+'  '+last.count+' rendeles':'-'),'Exporthiba: '+(errs.length?errs.length+' db: '+errs.map(o=>o.no).join(', ')+' (ujraprobalas '+S.settings.exportRetryMin+' percenkent)':'nincs'),'',
     'HIANYZO RENDELESSZAMOK (7 nap)',...(miss.length?miss.map(m=>'  '+m.no+'  '+(m.user?'tableten var ('+m.user.u+')':'ismeretlen')):['  nincs']),'',
-    'KEPVISELOK',P('Felhasznalo',16)+P('Nev',18)+P('Fiok',17)+P('Utolso szinkron',24)+P('Lezart',12)+'Utolso bekuldes');
+    'TABLETEK',P('Tablet',8)+P('Eszkoz',14)+P('Allapot',23)+P('Utolso szinkron',24)+P('Lezart',12)+'Utolso bekuldes');
+  const NOACC={'Letiltva':'Letiltva','Még nem szinkronizált':'Meg nem szinkronizalt','Aktív':'Aktiv'};
   reps.forEach(x=>{const lv=x.active?lvOf(x.lastSync)[0]:'',col={ok:'ZOLD',warn:'SARGA',bad:'PIROS'}[lv]||'', cl=x.closed;
-    out.push(P(x.u,16)+P(x.name,18)+P(acctOf(x)[1],17)+P(x.active?(col+' '+(x.lastSync?ts(x.lastSync):'meg nem volt')):'-',24)+P(x.active&&cl?cl.n+(cl.old?' ('+cl.old+' regi)':''):'-',12)+ts(lastSubmit(x.u)))});
+    out.push(P(x.u,8)+P(x.dev||'-',14)+P(NOACC[acctOf(x)[1]],23)+P(x.active?(col+' '+(x.lastSync?ts(x.lastSync):'meg nem volt')):'-',24)+P(x.active&&cl?cl.n+(cl.old?' ('+cl.old+' regi)':''):'-',12)+ts(lastSubmit(x.u)))});
+  out.push('','ELUTASITOTT ESZKOZOK');
+  if(!rej.length)out.push('  nincs');
+  rej.forEach(r=>out.push('  '+r.tb+'  '+r.dev+'  '+({other_device:'masik eszkozhoz kotott szam',unknown_tablet:'ismeretlen tabletszam',inactive:'letiltott tablet'})[r.reason]+'  utolso: '+ts(r.last)+'  '+r.attempts+' probalkozas'));
   /* a fejlécek ékezet nélküliek; a fájl kódolása (CP852 vagy UTF-8) nyitott kérdés */
   return out.join('\n');
 }
@@ -1120,28 +1192,42 @@ const A={
   },
   reset(){if(!resetArmed){resetArmed=true;setTimeout(()=>{resetArmed=false;render()},3000);return}resetArmed=false;const keep={view:S.view,demoOpen:S.demoOpen};S=seed();Object.assign(S,keep);toast('A prototípus alaphelyzetbe állt')},
   fh(){
-    /* a Pegazus új PIN-t ad: a tablet a következő szinkronnál kijelentkeztet (D-0XX+71) */
-    const sv=SV(), u=sv.users['kovacs.peter'];let p;do{p=String(1000+Math.floor(Math.random()*9000))}while(p===u.pin);
-    Object.assign(u,{pin:p,tv:u.tv+1});
-    Object.assign(sv.files.FH,{seq:sv.files.FH.seq+1,at:now(),rows:Object.keys(sv.users).length,note:'1 új PIN'});
-    toast('FH-import: Kovács Péter új PIN-t kapott ('+p+'). A tablet a következő szinkronnál kijelentkeztet.')},
+    /* FH-import: a Pegazus letiltja / újra engedélyezi a 01-es tabletet (active); a tablet a következő szinkronnál zárol, ill. felold (D-0XX+80, +82) */
+    const sv=SV(), x=sv.tablets['01'];x.active=!x.active;
+    Object.assign(sv.files.FH,{seq:sv.files.FH.seq+1,at:now(),rows:Object.keys(sv.tablets).length,note:Object.values(sv.tablets).filter(y=>!y.active).length+' letiltva'});
+    toast(x.active?'FH-import: a 01-es tablet újra aktív. A zárolt tablet a következő szinkronnál felold.':'FH-import: a 01-es tablet letiltva. A tablet a következő szinkronnál zárol.')},
+  twin(){
+    /* egy másik eszköz ugyanazzal a tabletszámmal szinkronizálna: a szerver elutasítja és a riportban mutatja (D-0XX+80) */
+    if(!S.online){toast('Offline: a másik tablet sem éri el a szervert.');return}
+    const dev=Array.from({length:12},()=>'0123456789abcdef'[Math.floor(Math.random()*16)]).join(''), r=serverCheck('01',dev);
+    toast(r.ok?'A 01-es szám még nem volt eszközhöz kötve: a szerver ehhez az eszközhöz kötötte.':'Egy másik tablet (eszköz: '+dev+') a 01-es számmal szinkronizált: a szerver elutasította. Lásd a Státusz oldalon.')},
+  rebind(){
+    /* a rendszergazda a konfigurációs fájlban a legutóbb elutasított, másik eszközhöz kötött számot átköti (D-0XX+81) */
+    const sv=SV(), r=sv.rejects.filter(x=>x.reason==='other_device').sort((a,b)=>b.last-a.last)[0];
+    if(!r){toast('Nincs „másik eszközhöz kötött szám” miatt elutasított eszköz.');return}
+    sv.rebind[r.tb]=r.dev;toast('Konfigurációs fájl: rebind["'+r.tb+'"] = "'+r.dev+'". A következő szinkronnál a szerver ehhez az eszközhöz köti a számot.')},
   exportfail(){S.exportFail=!S.exportFail;
     toast(S.exportFail?'Exporthiba: a \\TTXML\\ mappa nem írható. Az új rendelések Exporthiba állapotba kerülnek.':'Az exporthiba megszűnt. A rendszer '+S.settings.exportRetryMin+' percen belül újrapróbálja (vagy tekerd előre az időt).')},
   reinstall(){
-    /* újratelepítés: a helyi adatok elvesznek; a szerver a következő szinkronnál megadja a mai legnagyobb sorszámot */
+    /* újratelepítés: a helyi adatok elvesznek, új eszközazonosító készül; a szerver a régi eszközhöz kötött számot elutasítja, amíg nincs rebind (D-0XX+81) */
     const t=T(), lost=t.outbox.length, sv=SV();
+    const dev=Array.from({length:12},()=>'0123456789abcdef'[Math.floor(Math.random()*16)]).join('');
     S.tablet={catalog:clone({products:sv.products,packages:sv.packages,customers:sv.customers}),ver:clone(sv.ver),stockImported:sv.imported.stock,
-      lastSyncOk:null,lastSyncAttempt:null,lastSyncError:null,outbox:[],myOrders:[],known:{},session:null,tabletNo:null,orderSeq:null};
-    S.ui.draft=null;S.ui.modal=null;S.ui.tab='new';S.ui.setupErr='';S.view='tablet';
-    toast('Újratelepítés: a tablet helyi adatai törlődtek'+(lost?' ('+lost+' lezárt, el nem küldött rendelés elveszett)':'')+'. Add meg a tabletszámot.')},
+      lastSyncOk:null,lastSyncAttempt:null,lastSyncError:null,outbox:[],myOrders:[],
+      tabletNo:null,deviceId:dev,pin:null,rights:{po:'none',bp:0},locked:null,session:null,orderSeq:null};
+    S.ui.draft=null;S.ui.modal=null;S.ui.tab='new';S.ui.setupErr='';S.ui.loginPin='';S.view='tablet';
+    toast('Újratelepítés: a tablet helyi adatai törlődtek'+(lost?' ('+lost+' lezárt, el nem küldött rendelés elveszett)':'')+'. Új eszközazonosító: '+dev+'.')},
   admin(){S.ui.modal={kind:'admin',ok:false,err:''}},
   'admin-pin'(){const m=S.ui.modal, el=document.getElementById('apin'), v=el?el.value.trim():'';
     if(v===ADMIN_PIN){m.ok=true;m.err=''}else m.err='Hibás rendszergazda-PIN.'},
-  'admin-save'(){const m=S.ui.modal, t=T(), el=document.getElementById('atn'), v=el?el.value.trim():'';
+  'admin-save'(){const m=S.ui.modal, t=T(), g=id=>{const el=document.getElementById(id);return el?el.value.trim():''}, v=g('atn'), p1=g('ap1'), p2=g('ap2');
     if(!/^[0-9]{2}$/.test(v)||v==='00'){m.err='A tabletszám 01–99 lehet (két számjegy, például 01).';return}
-    S.ui.modal=null;if(v===t.tabletNo)return;
-    t.tabletNo=v;t.orderSeq=null;toast('Tabletszám: '+v+'. A mai sorszám a következő szinkronnál igazodik.');
-    if(t.session&&S.online)setTimeout(()=>doSync(false),300)},
+    if(p1||p2){if(!/^[0-9]{4,6}$/.test(p1)){m.err='A PIN 4–6 számjegy.';return}if(p1!==p2){m.err='A két PIN nem egyezik.';return}}
+    S.ui.modal=null;const msgs=[];
+    if(p1){const salt=uid().slice(0,8);t.pin={salt,hash:pinHash(p1,salt),at:now()};S.ui.loginPin='';msgs.push('új PIN beállítva')}
+    if(v!==t.tabletNo){t.tabletNo=v;t.orderSeq=null;msgs.push('tabletszám: '+v+' (a mai sorszám a következő szinkronnál igazodik)');
+      if((t.session||t.locked)&&S.online)setTimeout(()=>doSync(false),300)}
+    if(msgs.length)toast('Beállítások: '+msgs.join(', ')+'.')},
   resend(d){
     /* újraküldés ugyanazzal az azonosítóval és számmal; a következő RN fájlba újra bekerül (D-0XX+69) */
     const t=T(), so=SV().orders.find(o=>o.id===d.id), m=t.myOrders.find(x=>x.id===d.id);if(!so||!m)return;
@@ -1149,9 +1235,8 @@ const A={
     so.resendCount=(so.resendCount||0)+1;so.status='received';so.history.push({s:'resent',at:now(),by:so.user});
     m.status='received';S.ui.modal=null;scheduleExport();
     toast('Újraküldve: '+so.no+'. A következő RN fájlba újra bekerül; a Pegazus a már ismert számot kihagyja.')},
-  'fill-user'(d){const x=SV().users[d.u];S.ui.loginUser=d.u;S.ui.loginErr='';S.ui.loginPin=x&&x.pin||''},
   txt(){S.ui.modal={kind:'txt'}},
-  logout(){T().session=null;S.ui.modal=null;S.ui.tab='new';toast('Kijelentkeztél. A lezárt, el nem küldött rendelések megmaradtak.')},
+  logout(){T().session=null;S.ui.modal=null;S.ui.tab='new';S.ui.loginPin='';toast('Kijelentkeztél. A lezárt, el nem küldött rendelések megmaradtak.')},
   tab(d){S.ui.tab=d.t;if(d.f)S.ui.ofilter=d.f;S.ui.orderErr=null},
   sync(){doSync(true)},
   ptab(d){S.ui.ptab=d.t},
@@ -1199,7 +1284,9 @@ const A={
   'send-one'(d){
     const t=T(),o=t.outbox.find(x=>x.id===d.id);if(!o)return;
     if(!S.online){S.ui.modal=null;toast('Nincs kapcsolat. A rendelés lezárva marad, később elküldheted.');return}
-    const su=SV().users[t.session.u];if(!su||!su.active||su.tv!==t.session.tv){S.ui.modal=null;doSync(true);return}
+    const chk=serverCheck(t.tabletNo,t.deviceId);   /* a szerver minden kérésnél ellenőrzi a tabletet */
+    if(!chk.ok){lockTablet(chk.reason);toast('A szerver elutasította a tabletet: '+LOCK[chk.reason].h.toLowerCase()+'. A rendelés a tableten maradt.');return}
+    const su=chk.x;
     const so=serverReceive(o);t.outbox=t.outbox.filter(x=>x.id!==o.id);
     if(!t.myOrders.some(x=>x.id===so.id))t.myOrders.unshift({id:so.id,no:so.no,status:so.status});reportClosed(su);S.ui.modal=null;
     toast('Elküldve: '+so.no+' · beérkezett a szerverre')},
@@ -1222,30 +1309,21 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{
   if(e.target.dataset.form==='setup'){
-    /* első indítás: tabletszám (D-0XX+75) */
-    e.preventDefault();const v=(e.target.tn.value||'').trim();
+    /* első indítás (D-0XX+75, +83): tabletszám és a képviselő PIN-je egy lépésben */
+    e.preventDefault();const f=e.target, v=(f.tn.value||'').trim(), p1=(f.p1.value||'').trim(), p2=(f.p2.value||'').trim(), t=T();
     if(!/^[0-9]{2}$/.test(v)||v==='00')S.ui.setupErr='A tabletszám 01–99 lehet (két számjegy, például 01).';
-    else{T().tabletNo=v;T().orderSeq=null;S.ui.setupErr='';toast('Tabletszám beállítva: '+v)}
+    else if(!/^[0-9]{4,6}$/.test(p1))S.ui.setupErr='A PIN 4–6 számjegy.';
+    else if(p1!==p2)S.ui.setupErr='A két PIN nem egyezik.';
+    else{const salt=uid().slice(0,8);t.tabletNo=v;t.orderSeq=null;t.pin={salt,hash:pinHash(p1,salt),at:now()};S.ui.setupErr='';S.ui.loginPin='';toast('A tablet beállítva: '+tabName(v)+'. A képviselő a PIN-nel léphet be.')}
     save();render();return;
   }
   if(e.target.dataset.form!=='login')return;e.preventDefault();
-  const f=e.target, u=(f.u.value||'').trim().toLowerCase(), p=(f.p.value||'').trim(), sv=SV(), t=T(), x=sv.users[u];
-  S.ui.loginUser=u;S.ui.loginPin='';S.ui.loginErr='';
-  /* belépés felhasználónévvel és PIN-nel (D-0XX+71); a PIN-t a Pegazus adja, próbálkozáskorlát nincs */
+  /* belépés csak a helyi PIN-nel (D-0XX+80): online és offline ugyanúgy, időkorlát és próbálkozáskorlát nincs */
+  const p=(e.target.p.value||'').trim(), t=T();
+  S.ui.loginPin='';S.ui.loginErr='';
   if(!/^[0-9]{4,6}$/.test(p))S.ui.loginErr='A PIN 4–6 számjegy.';
-  else if(S.online){
-    if(!x)S.ui.loginErr='Hibás felhasználónév vagy PIN.';
-    else if(!x.active)S.ui.loginErr='A fiók le van tiltva. Fordulj az irodához.';
-    else if(!x.pin)S.ui.loginErr='Még nincs PIN-ed (PIN-re vár). Az iroda adja meg a Pegazusban; utána be tudsz lépni.';
-    else if(x.pin!==p)S.ui.loginErr='Hibás felhasználónév vagy PIN.';
-    else{const salt=uid().slice(0,8);t.session={u,tv:x.tv};t.known[u]={tv:x.tv,salt,hash:pinHash(u,p,salt),at:now()};x.lastLogin=now();S.ui.draft=null;S.ui.tab='new';setTimeout(()=>doSync(false),300)}
-  }else{
-    const k=t.known[u];
-    if(!k)S.ui.loginErr='Az első bejelentkezéshez internetkapcsolat kell.';
-    else if(pinHash(u,p,k.salt)!==k.hash)S.ui.loginErr='Hibás felhasználónév vagy PIN.';
-    else if(now()-k.at>S.settings.tokenDays*DAY)S.ui.loginErr='Az offline bejelentkezés lejárt. Csatlakozz az internethez.';
-    else{t.session={u,tv:k.tv};S.ui.draft=null;S.ui.tab='new';toast('Offline bejelentkezés')}
-  }
+  else if(pinHash(p,t.pin.salt)!==t.pin.hash)S.ui.loginErr='Hibás PIN.';
+  else{t.session={at:now()};S.ui.draft=null;S.ui.tab='new';if(S.online)setTimeout(()=>doSync(false),300);else toast('Belépve (offline)')}
   save();render();
 });
 document.addEventListener('input',e=>{
@@ -1274,7 +1352,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.ui.modal){S.ui.modal=null;render();return}
   if(e.key==='Enter'&&e.target.id==='apin'){e.preventDefault();const b=app.querySelector('[data-act="admin-pin"]');if(b)b.click();return}
-  if(e.key==='Enter'&&e.target.id==='atn'){e.preventDefault();const b=app.querySelector('[data-act="admin-save"]');if(b)b.click();return}
+  if(e.key==='Enter'&&['atn','ap1','ap2'].includes(e.target.id)){e.preventDefault();const b=app.querySelector('[data-act="admin-save"]');if(b)b.click();return}
   if((e.key==='Enter'||e.key===' ')&&e.target.getAttribute&&e.target.getAttribute('role')==='button'&&e.target.dataset.act){e.preventDefault();e.target.click();return}
   if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('qin')){e.preventDefault();e.target.blur()}
 });
@@ -1284,12 +1362,12 @@ document.addEventListener('focusin',e=>{if(e.target.classList&&e.target.classLis
 setInterval(()=>{
   const t=T();
   if(SV().orders.some(o=>o.status==='error'&&now()>=(o.nextTry||0))&&exportRun())save();   /* újrapróbálás (D-0XX+74) */
-  if(S.view==='tablet'&&t.session&&S.online&&!syncing&&now()-(t.lastSyncAttempt||0)>S.settings.tabletSync*MIN)doSync(false);
+  if(S.view==='tablet'&&(t.session||t.locked)&&S.online&&!syncing&&now()-(t.lastSyncAttempt||0)>S.settings.tabletSync*MIN)doSync(false);
   const b=document.getElementById('syncbadge');if(b)b.outerHTML=syncBadge();
   const p=document.getElementById('pendbadge');if(p)p.outerHTML=pendBadge();
   if(S.view==='report'&&!S.ui.modal)render();
 },15000);
-const _time=A.time;A.time=function(d){_time(d);const t=T();if(S.online&&t.session)t.lastSyncAttempt=now();exportRun()};
+const _time=A.time;A.time=function(d){_time(d);const t=T();if(S.online&&(t.session||t.locked))t.lastSyncAttempt=now();exportRun()};
 
 render();
 })();

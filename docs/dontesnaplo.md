@@ -30,6 +30,20 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | +79 | Egy tablet – egy képviselő, nincs csere. Elveszett vagy cserélt tablet helyett új tablet jön, **új tabletszámmal**. A szerver minden jelentett rendelésszámot megőriz (nem cseréli le): „A tableten vár” = a képviselő legutóbbi jelentésében szerepel; „Ismeretlen” = nem érkezett be és most senki nem jelenti (látszik, mikor jelentették utoljára). A legnagyobb sorszám így a feldolgozás sorrendjétől független; a +77 „a jelentés frissítése előtt számolva” szabálya ezzel teljesül. A hiányzó számok tartománya a legnagyobb beérkezett **vagy jelentett** számig tart. | 2026-12-16 |
 | +80 | **A tablet a képviselő; belépés csak helyi PIN-nel.** A szerver felé a tabletszám azonosít: ~~az FH-ban `username` = tabletszám (pl. `"03"`); név, árjog, aktív marad~~ (pontosította: +81), a `pin` megszűnik. A PIN-t (4–6 számjegy) a rendszergazda állítja be a tablet Beállítások képernyőjén (rendszergazda-PIN-nel); a tablet csak a lenyomatát tárolja és helyben ellenőrzi, a szerver nem látja; elfelejtett PIN esetén a rendszergazda újat ad. Az offline belépésnek nincs időkorlátja. Letiltás: FH `active="0"` → a szerver a következő szinkronnál elutasítja a tabletet, a tablet zárol. Azonos tabletszám elleni védelem (különben ütköző rendelésszám, amit a Pegazus csendben kihagy, +69): a tablet telepítéskor véletlen eszközazonosítót készít és minden szinkronkor küldi; a szerver a számot az első eszközhöz köti, másik eszközt ugyanazzal a számmal elutasít és a riportban mutat; a rendszergazda tudatosan felülírhatja. A szerver felé a hitelesítést a hálózati hozzáférés adja (Tailscale vagy csak telephelyi WiFi – nyitott: „Szinkron helye”). Megszűnik: „PIN-re vár”, PIN-csere miatti kijelentkeztetés, `token_version`. | 2026-12-16 |
 | +81 | **Nincs felhasználónév és név.** FH: `User@tabletNo` (pontosan 2 számjegy, `00` tiltva), `priceRight`, `maxDiscountPct`, `active`; a `username` és a `name` megszűnik. RN: az `Order@salesRep` és `salesRepName` megszűnik – a képviselőt a Pegazus a vevőből tudja, a tabletszám a rendelésszámban van, a nevet a Pegazus társítja a tablethez. A tablet és a riport a tabletszámot mutatja („03-as tablet”). Eszközkötés felülírása (+80): a NAS konfigurációs fájljában (a riport mutatja az elutasított eszköz azonosítóját); újratelepítés vagy böngészőadat-törlés után ez kell. A megrendelő megerősítette (2026-12-16): 4–6 jegyű PIN név nélkül elég; elég a státuszoldal, admin nem kell. | 2026-12-16 |
+| +82 | **Elutasításkor teljes zár.** Ha a szerver elutasítja a tabletet (letiltás, ismeretlen tabletszám vagy másik eszköz), a tablet minden esetben teljesen zárol: belépni sem lehet. A lezárt, el nem küldött rendelések megmaradnak; a zárolt tablet a zárképernyőről tovább próbál szinkronizálni, és ha a szerver újra elfogadja (újraengedélyezés vagy `rebind`), a zár feloldódik. | 2026-12-16 |
+| +83 | **Első indítás egy lépésben:** a rendszergazda egy képernyőn adja meg a tabletszámot és a képviselő PIN-jét (rendszergazda-PIN nélkül); PIN nélkül a tablet nem enged belépni. Később mindkettő csak a Beállításokban módosítható. | 2026-12-16 |
+| +84 | **Rendelés kartonra.** Cikkenként opcionális kartonméret (CK: pl. `Product@unitsPerCarton="24"`, hiánya = nincs karton). A kartonos cikk rendelhető db-ra és kartonra is; soronként egy egység (db vagy karton), vegyes mennyiség nincs; ami nem egész karton, azt db-ra rendelik (db → karton váltás csak osztható mennyiségnél). Az RN fájlba csak db megy (1 karton = 24 db, `quantity="24"`). Kartonár-kedvezmény nincs: az ár db-ra szól, a kartonár csak kijelzés. Felületen „karton” (a „csomag” a CS fájlé). | 2026-12-16 |
+
+## Átvezetés (+84, karton)
+
+| Hol | Mit | Állapot |
+|---|---|---|
+| XSD 1.5, `minta/CK000001.XML`, `xml-mintak.md`, `check.py` | `Product@unitsPerCarton` (opcionális, ≥ 2) | vár |
+| Pegazus fejlesztője | egyeztetés: kartonméret a CK fájlban | vár |
+| `schema.sql` | `products.units_per_carton`; tételsor: rendelési egység és kartonméret (pillanatkép, csak kijelzéshez) | vár |
+| `tablet-db.js` | tételsor egysége, átváltás, oszthatóság | vár |
+| Prototípus | cikklista „+ karton”, kosársor `db / karton` kapcsoló, „2 karton = 48 db”, készlet két egységben | vár |
+| Specifikáció, felhasználói áttekintő | 4., 5., 7. fejezet; rendelés lépései | vár |
 
 ## Megvalósítás (2026-12-16, +80, +81)
 
@@ -59,7 +73,7 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | Felhasználói áttekintő | belépés PIN-nel, rendelésszám, újraküldés, állapotnevek, iroda: PIN, hiányzó számok | kész (rev 20) |
 | Prototípus | PIN-es belépés, tabletszám-képernyő, Beállítások, rendelésszám a lezáráskor, „Újraküldés” gomb, fillér alapú árszámítás, riportban hiányzó számok és „PIN-re vár”; `S.v` 5 → 6 | kész (v1.1, 2026-12-15) |
 | `tablet-db.js` / `schema.sql` | +77, +79: `pendingReport` a számokat és a tabletszámot is adja; `reported_order_nos` tábla, `tablet_day_max_seq` nézet, `report_order_no_gaps` két csoporttal; a feldolgozás lépései a séma megjegyzésében | kész (1.3 / 2.1, 2026-12-16) |
-| Prototípus | riport: a hiányzó számok tartománya a legnagyobb jelentett számig (+79); ma csak a legnagyobb beérkezettig | vár |
+| Prototípus | riport: a hiányzó számok tartománya a legnagyobb jelentett számig (+79) | kész (v1.2, 2026-12-16) |
 | Szerver (szinkron végpont) | a jelentés feldolgozása a `schema.sql` megjegyzése szerint | a szerverkód írásakor |
 
 ## Átvezetés (+80, +81)
@@ -72,9 +86,9 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | `schema.sql` 2.2 | `tablets` (kulcs a tabletszám); `username`, `display_name`, `pin`, `token_version`, `last_tablet_no` ki; eszközkötés és elutasított eszközök; „PIN-re vár” ki; ütköző eszköz a riportban; tesztek | kész (2026-12-16) |
 | `tablet-db.js` 1.4 | helyi PIN beállítása (rendszergazda) és ellenőrzése, `offlineUntil` ki, eszközazonosító (meta), belépés csak PIN-nel, `userId` ki, árjog és elutasítás a meta-ban; tesztek | kész (2026-12-16) |
 | Szerver konfigurációs fájl | eszközkötés felülírása (`rebind`: `tabletNo` → eszközazonosító) | a szerverkód írásakor |
-| Specifikáció | 3., 4., 5., 6., 10., 11. fejezet: belépés, FH, Beállítások (PIN beállítása), letiltás, azonos tabletszám, eszközkötés felülírása | vár |
-| Felhasználói áttekintő | belépés csak PIN-nel, PIN a rendszergazdától, név helyett tabletszám, iroda: „PIN-re vár” ki | vár |
-| Prototípus | belépés csak PIN-nel, PIN beállítása a Beállításokban, név helyett tabletszám, „PIN-re vár” és „FH: új PIN” ki; demó: „másik tablet ugyanazzal a számmal”, elutasított eszköz a riportban | vár |
+| Specifikáció | 2–6., 10–12. fejezet: belépés, FH, Beállítások (PIN beállítása), letiltás és teljes zár (+82), első indítás (+83), azonos tabletszám, eszközkötés felülírása, elutasított eszközök a riportban, XSD 1.4 minta | kész (rev 104, 2026-12-16) |
+| Felhasználói áttekintő | belépés csak PIN-nel, PIN a rendszergazdától, név helyett tabletszám, letiltás, újratelepítés, iroda: „PIN-re vár” ki | kész (rev 24, 2026-12-16) |
+| Prototípus | belépés csak PIN-nel, PIN beállítása a Beállításokban, első indítás tabletszám + PIN (+83), név helyett tabletszám, zárképernyő (+82), „PIN-re vár” és „FH: új PIN” ki; demó: „FH: 01 letiltása”, „Másik tablet 01-es számmal”, „Konfig: rebind”, újratelepítés → elutasítás; riport: Tabletek, Elutasított eszközök; `S.v` 6 → 7 | kész (v1.2, 2026-12-16) |
 
 ## Nyitott kérdések
 
