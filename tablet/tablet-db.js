@@ -1,6 +1,13 @@
 // =====================================================================
 //  Tabletes rendelésfelvétel – helyi adatbázis (IndexedDB, Dexie.js 4)
-//  Verzió: 1.3  (2026-12-16)  –  a szerveroldali schema.sql 2.1 párja
+//  Verzió: 1.4  (2026-12-16)  –  a szerveroldali schema.sql 2.2 párja
+//   1.4: +80/+81: a tablet a képviselő. Belépés csak helyi PIN-nel, amit a
+//        rendszergazda állít be a Beállításokban; a tablet csak a lenyomatát
+//        tárolja, a szerver nem látja. Nincs felhasználónév, név, token és
+//        offline időkorlát. Eszközazonosító (deviceId) a szinkronkéréshez; a
+//        szerver elutasítását (letiltott tablet, másik eszközhöz kötött vagy
+//        ismeretlen szám) a tablet megjegyzi és zárol. Az auth store és a
+//        userId mezők megszűnnek; a jogok (árjog) a meta-ban.
 //   1.3: +77: a jelentés (pendingReport) a lezárt, el nem küldött rendelések
 //        számait és a tabletszámot is tartalmazza.
 //   1.2: pénz egész fillérben (*F), áfa és százalék századszázalékban (*Bp);
@@ -12,11 +19,12 @@
 // =====================================================================
 //  Store-ok
 //   products, stock, customers, packages : a szerver teljes másolata (csak aktív rekordok)
-//   meta     : szinkronállapot, verziók, beállítások, tabletszám, rendelés-sorszám
-//   drafts   : folyamatban lévő rendelések (felhasználónként)
+//   meta     : szinkronállapot, verziók, beállítások, tabletszám, rendelés-sorszám,
+//              eszközazonosító, helyi PIN lenyomata, árjog, szerveroldali elutasítás
+//   drafts   : folyamatban lévő rendelések
 //   outbox   : lezárt, el nem küldött rendelések (a küldés kézi, rendelésenként)
-//   myOrders : elküldött saját rendelések szerverállapottal
-//   auth     : token és offline belépési adat (a PIN lenyomata)
+//   myOrders : elküldött rendelések szerverállapottal
+//  Egy tablet = egy képviselő (+79, +80): minden rendelés a tableté.
 //
 //  A felületen MINDEN ár bruttó, egész forint. Belül nettó fillérrel
 //  számolunk (ezt kapja a szerver), a bruttó mindig ebből számított.
@@ -53,6 +61,20 @@ db.version(3).stores({
   for (const s of ['products', 'stock', 'customers', 'packages', 'drafts', 'outbox', 'myOrders', 'auth'])
     await tx.table(s).clear();
   await tx.table('meta').delete('versions');
+});
+
+// 1.4: a tablet a képviselő (+80, +81). Az auth store megszűnik (a PIN
+// lenyomata és az árjog a meta-ba kerül; a PIN-t a rendszergazda újra
+// beállítja), a userId indexek kimaradnak. A piszkozatok és a lezárt,
+// el nem küldött rendelések megmaradnak, csak a userId mezőjük törlődik.
+db.version(4).stores({
+  auth:      null,
+  drafts:    'id, updatedAt',
+  outbox:    'id, closedAt, orderNo',
+  myOrders:  'id, orderNo, status, receivedAt'
+}).upgrade(async tx => {
+  for (const s of ['drafts', 'outbox', 'myOrders'])
+    await tx.table(s).toCollection().modify(r => { delete r.userId; });
 });
 
 // ---------------------------------------------------------------------
@@ -107,7 +129,6 @@ db.version(3).stores({
  * @property {string} id                 UUID
  * @property {string|null} orderNo       TT-ÉÉÉÉHHNN-NNN; az első lezáráskor kapja, utána nem változik
  *                                       (piszkozatba visszavéve és újra lezárva sem)
- * @property {number} userId
  * @property {string} customerId
  * @property {string} requestedDelivery  'YYYY-MM-DD'
  * @property {string|null} note          megjegyzés a vevőhöz, egysoros
@@ -123,28 +144,28 @@ db.version(3).stores({
  * @typedef {Object} MyOrder             myOrders rekord
  * @property {string} id
  * @property {string} orderNo
- * @property {number} userId
  * @property {'received'|'exported'|'error'} status   beérkezett / átadva a Pegazusnak / exporthiba
  * @property {string} receivedAt
  * @property {number} resendCount       az „Újraküldés” gomb ugyanazzal az id-vel és számmal küld újra
  * @property {Order} order               az elküldött rendelés (újraküldéshez)
  *
- * @typedef {Object} AuthRecord          auth rekord
- * @property {string} username           kisbetűsítve
- * @property {number} userId
- * @property {string} displayName
+ * @typedef {Object} LocalPin            meta 'localPin' – a rendszergazda állítja be (+80)
+ * @property {string} hash               SHA-256(salt + ':' + PIN), hex
+ * @property {string} salt
+ * @property {string} setAt
+ *
+ * @typedef {Object} Rights              meta 'rights' – az FH-ból, szinkronkor (+81)
  * @property {'none'|'limited'|'free'} priceRight
  * @property {number} maxDiscountBp
- * @property {string} pinHash            SHA-256(salt + felhasználónév + PIN), hex
- * @property {string} salt
- * @property {string} token
- * @property {string} offlineUntil       eddig enged be internet nélkül (offlineLoginDays)
+ *
+ * @typedef {Object} SyncRejection       meta 'syncRejected' – a szerver elutasította a tabletet
+ * @property {'inactive'|'other_device'|'unknown_tablet'} reason
+ * @property {string} at
  *
  * @typedef {Object} Settings            a szerver konfigurációs fájljából, szinkronkor
  * @property {number} syncGreenMaxMin
  * @property {number} syncYellowMaxMin
  * @property {number} tabletSyncIntervalMin
- * @property {number} offlineLoginDays
  * @property {number} deliveryMinDays
  * @property {number} myOrdersDays
  * @property {number} closedWarnDays     lezárt, el nem küldött rendelés figyelmeztetése
@@ -159,7 +180,11 @@ export const META = {
   STOCK_IMPORTED_AT: 'stockImportedAt',
   SETTINGS:          'settings',
   TABLET_NO:         'tabletNo',         // '01'…'99', telepítéskor kell megadni
-  ORDER_SEQ:         'orderSeq'          // { day: 'ÉÉÉÉHHNN', seq: utoljára kiadott sorszám }
+  ORDER_SEQ:         'orderSeq',         // { day: 'ÉÉÉÉHHNN', seq: utoljára kiadott sorszám }
+  DEVICE_ID:         'deviceId',         // 12 hexa jegy, az első használatkor készül, nem változik
+  LOCAL_PIN:         'localPin',         // LocalPin
+  RIGHTS:            'rights',           // Rights
+  SYNC_REJECTED:     'syncRejected'      // SyncRejection, vagy nincs
 };
 
 // ---------------------------------------------------------------------
@@ -209,9 +234,9 @@ export function lineTotals(line, productsById) {
 }
 
 /** Bruttó ár módosítása egyedi cikk soron. Visszaadja a frissített sort és az esetleges hibát. */
-export function setLineGross(line, enteredGross, auth) {
+export function setLineGross(line, enteredGross, rights) {
   const updated = { ...line, unitNetF: netFromGross(enteredGross, line.vatBp) };
-  return { line: updated, error: checkPrice(updated, auth) };
+  return { line: updated, error: checkPrice(updated, rights) };
 }
 
 /** Legkisebb nettó fillér, amit a jog a listaárból enged (limited). */
@@ -220,57 +245,135 @@ function discountFloorF(listNetF, maxDiscountBp) {
 }
 
 /**
- * Árellenőrzés a felhasználó joga szerint. A szerver ugyanezt újra ellenőrzi.
+ * Árellenőrzés a tablet árjoga szerint (getRights()). A szerver ugyanezt újra ellenőrzi.
  * Az üzenetek szándékosan nem tartalmazzák a beszerzési árat.
  * @returns {string|null} hibaüzenet vagy null
  */
-export function checkPrice(line, auth) {
+export function checkPrice(line, rights) {
   if (line.type === 'package') return null;                    // csomag ára fix
   if (line.unitNetF === line.listNetF) return null;            // listaár mindig elfogadott
-  if (auth.priceRight === 'none') return 'Az árat nem módosíthatod.';
+  if (rights.priceRight === 'none') return 'Az árat nem módosíthatod.';
   if (line.unitNetF < line.purchaseNetF) return 'Ennél alacsonyabb ár nem adható.';
-  if (auth.priceRight === 'limited') {
+  if (rights.priceRight === 'limited') {
     if (line.unitNetF > line.listNetF) return 'Az ár nem lehet magasabb a listaárnál.';
-    if (line.unitNetF < discountFloorF(line.listNetF, auth.maxDiscountBp))
-      return `Legfeljebb ${auth.maxDiscountBp / 100}% kedvezmény adható.`;
+    if (line.unitNetF < discountFloorF(line.listNetF, rights.maxDiscountBp))
+      return `Legfeljebb ${rights.maxDiscountBp / 100}% kedvezmény adható.`;
   }
   if (!line.priceReason || !line.priceReason.trim()) return 'Add meg az árváltoztatás okát.';
   return null;
 }
 
 /**
- * A legalacsonyabb bruttó ár, amit a felhasználó beírhat (a beviteli mező
+ * A legalacsonyabb bruttó ár, amit a képviselő beírhat (a beviteli mező
  * alsó határához). null, ha nem módosíthat. Nem árulja el, melyik korlát köt.
  */
-export function minAllowedGross(line, auth) {
-  if (line.type === 'package' || auth.priceRight === 'none') return null;
+export function minAllowedGross(line, rights) {
+  if (line.type === 'package' || rights.priceRight === 'none') return null;
   let minF = line.purchaseNetF;
-  if (auth.priceRight === 'limited')
-    minF = Math.max(minF, discountFloorF(line.listNetF, auth.maxDiscountBp));
+  if (rights.priceRight === 'limited')
+    minF = Math.max(minF, discountFloorF(line.listNetF, rights.maxDiscountBp));
   let g = Math.max(0, grossPrice(minF, line.vatBp) - 1);
   while (netFromGross(g, line.vatBp) < minF) g++;
   return g;
 }
 
 // ---------------------------------------------------------------------
-//  Belépés PIN-nel (offline ellenőrzéshez csak a lenyomat tárolódik)
+//  Belépés helyi PIN-nel (+80)
+//  A PIN-t (4–6 számjegy) a rendszergazda állítja be a Beállítások
+//  képernyőn (rendszergazda-PIN-nel); a tablet csak a lenyomatát tárolja.
+//  Időkorlát és próbálkozáskorlát nincs (a feltörés elleni védelem nem cél).
+//  Elfelejtett PIN: a rendszergazda újat állít be.
 // ---------------------------------------------------------------------
 
-export async function hashPin(username, pin, salt) {
-  const data = new TextEncoder().encode(`${salt}:${username.toLowerCase()}:${pin}`);
-  const buf = await crypto.subtle.digest('SHA-256', data);
+function hex(buf) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function hashPin(pin, salt) {
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${pin}`)));
 }
 
 export function isValidPin(pin) {
   return /^[0-9]{4,6}$/.test(pin);
 }
 
-/** Offline belépés: a lenyomat egyezik és az offline érvényesség nem járt le. */
-export async function checkOfflineLogin(username, pin, now = new Date()) {
-  const a = await db.auth.get(username.toLowerCase());
-  if (!a || now > new Date(a.offlineUntil)) return null;
-  return (await hashPin(username, pin, a.salt)) === a.pinHash ? a : null;
+/** PIN beállítása vagy cseréje (csak a Beállításokból, rendszergazda-PIN után). */
+export async function setLocalPin(pin, now = new Date()) {
+  if (!isValidPin(pin)) throw new Error('A PIN 4–6 számjegy lehet.');
+  const salt = hex(crypto.getRandomValues(new Uint8Array(8)));
+  await db.meta.put({ key: META.LOCAL_PIN, value: { hash: await hashPin(pin, salt), salt, setAt: now.toISOString() } });
+}
+
+export async function hasLocalPin() {
+  return !!(await db.meta.get(META.LOCAL_PIN));
+}
+
+/** Belépés: a beírt PIN lenyomata egyezik-e. PIN beállítása előtt nem lehet belépni. */
+export async function checkLocalPin(pin) {
+  const p = (await db.meta.get(META.LOCAL_PIN))?.value;
+  if (!p || !isValidPin(pin)) return false;
+  return (await hashPin(pin, p.salt)) === p.hash;
+}
+
+// ---------------------------------------------------------------------
+//  Eszközazonosító, árjog, szerveroldali elutasítás (+80, +81)
+// ---------------------------------------------------------------------
+
+/**
+ * Az eszköz véletlen azonosítója (12 hexa jegy). Az első híváskor készül, és
+ * minden szinkronkérésben a tabletszámmal együtt megy. A szerver a tabletszámot
+ * az első eszközhöz köti. Böngészőadat-törlés vagy újratelepítés után új
+ * azonosító készül: ilyenkor a rendszergazda a szerver konfigurációs fájljában
+ * köti át a számot (a riport mutatja az új azonosítót).
+ */
+export async function getDeviceId() {
+  return db.transaction('rw', db.meta, async () => {
+    const cur = (await db.meta.get(META.DEVICE_ID))?.value;
+    if (cur) return cur;
+    const id = hex(crypto.getRandomValues(new Uint8Array(6)));
+    await db.meta.put({ key: META.DEVICE_ID, value: id });
+    return id;
+  });
+}
+
+/** A szinkronkérés azonosító része. */
+export async function syncIdentity() {
+  const tabletNo = await getTabletNo();
+  if (!tabletNo) throw new Error('Nincs beállítva a tabletszám.');
+  return { tabletNo, deviceId: await getDeviceId() };
+}
+
+/** Árjog az FH-ból (sikeres szinkronkor). checkPrice / minAllowedGross ezt kapja. */
+export async function setRights(priceRight, maxDiscountBp) {
+  if (!['none', 'limited', 'free'].includes(priceRight)) throw new Error('Ismeretlen árjog.');
+  await db.meta.put({ key: META.RIGHTS, value: { priceRight, maxDiscountBp: priceRight === 'limited' ? maxDiscountBp : 0 } });
+}
+
+/** Az első sikeres szinkronig: csak listaár. */
+export async function getRights() {
+  return (await db.meta.get(META.RIGHTS))?.value ?? { priceRight: 'none', maxDiscountBp: 0 };
+}
+
+/**
+ * A szerver elutasította a szinkronkérést: a tablet zárol (új rendelés nem
+ * rögzíthető, a lezárt rendelések megmaradnak). A felület a reason szerint ír:
+ *   inactive       – „A tabletet letiltották. Fordulj az irodához.”
+ *   other_device   – „Ez a tabletszám másik eszközhöz tartozik. Fordulj a rendszergazdához.”
+ *   unknown_tablet – „Ismeretlen tabletszám. Fordulj a rendszergazdához.”
+ * A következő sikeres szinkron feloldja.
+ */
+export async function setSyncRejected(reason, now = new Date()) {
+  if (!['inactive', 'other_device', 'unknown_tablet'].includes(reason)) throw new Error('Ismeretlen elutasítási ok.');
+  await db.meta.put({ key: META.SYNC_REJECTED, value: { reason, at: now.toISOString() } });
+}
+
+export async function clearSyncRejected() {
+  await db.meta.delete(META.SYNC_REJECTED);
+}
+
+/** @returns {Promise<SyncRejection|null>} */
+export async function getSyncRejected() {
+  return (await db.meta.get(META.SYNC_REJECTED))?.value ?? null;
 }
 
 // ---------------------------------------------------------------------
@@ -336,8 +439,8 @@ export async function closeOrder(orderId, now = new Date()) {
 //  Szinkron-jelző és számlálók
 // ---------------------------------------------------------------------
 
-// A szinkron helye (telephelyi WiFi vagy Tailscale) nyitott kérdés; ha csak
-// telephelyi lesz, a jelzés napi alapúra vált (zöld: ma, sárga: tegnap).
+// A megrendelő szerint távolról (VPN) is szinkronizálnak (2026-12-16), ezért a
+// jelzés idő alapú marad.
 export function syncLevel(lastSyncOkIso, settings, now = new Date()) {
   if (!lastSyncOkIso) return 'red';
   const min = (now - new Date(lastSyncOkIso)) / 60000;
@@ -346,19 +449,19 @@ export function syncLevel(lastSyncOkIso, settings, now = new Date()) {
   return 'red';
 }
 
-export function pendingCount(userId) {
-  return db.outbox.where('userId').equals(userId).count();
+export function pendingCount() {
+  return db.outbox.count();
 }
 
 /**
  * A szinkronkor küldött jelentés (+65, +77): a lezárt, el nem küldött
  * rendelések darabszáma, a legrégebbi lezárás és a rendelésszámok (növekvő
  * sorrendben). Egy tablet = egy képviselő, ezért ez a tablet teljes listája.
- * A szerver a képviselő legutóbbi jelentését tekinti érvényesnek: ami
+ * A szerver a tablet legutóbbi jelentését tekinti érvényesnek: ami
  * kimaradt belőle és nem érkezett be, a riportban „Ismeretlen” lesz.
  */
-export async function pendingReport(userId) {
-  const rows = await db.outbox.where('userId').equals(userId).toArray();
+export async function pendingReport() {
+  const rows = await db.outbox.toArray();
   const oldest = rows.reduce((m, o) => (!m || o.closedAt < m ? o.closedAt : m), null);
   const orderNos = rows.map(o => o.orderNo).filter(Boolean).sort();
   return { tabletNo: await getTabletNo(), count: rows.length, oldestClosedAt: oldest, orderNos };

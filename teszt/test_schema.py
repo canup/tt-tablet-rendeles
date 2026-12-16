@@ -1,4 +1,4 @@
-# schema.sql 2.1 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
+# schema.sql 2.2 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
 # korlátok (CHECK), riportnézetek. Futtatás: python3 test_schema.py schema.sql
 import sqlite3, sys
 
@@ -38,11 +38,8 @@ db.executemany('INSERT INTO customers (id,name,address) VALUES (?,?,?)',
 db.execute("INSERT INTO packages (id,name) VALUES ('CS-01','Reggeliző csomag')")
 db.executemany('INSERT INTO package_items VALUES (?,?,?,?,?)',
     [('CS-01',1,'11002',2,f('332.07')),('CS-01',2,'11010',1,f('787.69')),('CS-01',3,'14001',1,f('1296.69'))])
-db.executemany('INSERT INTO users (username,display_name,price_right,max_discount_bp,active,pin) VALUES (?,?,?,?,?,?)',
-    [('kovacs.peter','Kovács Péter','limited',1000,1,'4821'),
-     ('nagy.anna','Nagy Anna','free',0,1,'731905'),
-     ('szabo.janos','Szabó János','none',0,0,None),
-     ('toth.eva','Tóth Éva','none',0,1,None)])
+db.executemany('INSERT INTO tablets (tablet_no,price_right,max_discount_bp,active) VALUES (?,?,?,?)',   # FH000001
+    [('01','limited',1000,1), ('02','free',0,1), ('03','none',0,1), ('04','none',0,0)])
 
 # --- kerekítés --------------------------------------------------------------------
 check('10001 bruttó 899', db.execute("SELECT price_gross FROM products WHERE id='10001'").fetchone()[0] == 899)
@@ -57,27 +54,31 @@ check('bruttó→nettó→bruttó oda-vissza (0–200000 Ft, 0/5/18/27 %)',
 check('pontos 0,5 felfelé kerekít (nettó 100.00, áfa 0.5% -> 100.5 -> 101)', gross(10000, 50) == 101)
 check('SQL és Python képlet egyezik', db.execute('SELECT (? * (10000 + ?) + 500000) / 1000000', (98765, 2700)).fetchone()[0] == gross(98765, 2700))
 
-# --- felhasználók -------------------------------------------------------------------
-rejected('PIN betűvel', "INSERT INTO users (username,display_name,pin) VALUES ('x1','X','12a4')")
-rejected('PIN 3 jegy', "INSERT INTO users (username,display_name,pin) VALUES ('x2','X','123')")
-rejected('PIN 7 jegy', "INSERT INTO users (username,display_name,pin) VALUES ('x3','X','1234567')")
-rejected('kedvezmény nem limited jognál', "INSERT INTO users (username,display_name,price_right,max_discount_bp) VALUES ('x4','X','free',500)")
-rejected('felhasználónév kisbetű-nagybetű ütközés', "INSERT INTO users (username,display_name) VALUES ('Kovacs.Peter','X')")
+# --- tabletek (+80, +81) --------------------------------------------------------------
+rejected('tabletszám 00', "INSERT INTO tablets (tablet_no) VALUES ('00')")
+rejected('tabletszám egy jegy', "INSERT INTO tablets (tablet_no) VALUES ('5')")
+rejected('tabletszám három jegy', "INSERT INTO tablets (tablet_no) VALUES ('105')")
+rejected('tabletszám betűvel', "INSERT INTO tablets (tablet_no) VALUES ('1a')")
+rejected('tabletszám ismétlődik', "INSERT INTO tablets (tablet_no) VALUES ('01')")
+rejected('kedvezmény nem limited jognál', "INSERT INTO tablets (tablet_no,price_right,max_discount_bp) VALUES ('90','free',500)")
+rejected('eszközazonosító nagybetűvel', "INSERT INTO tablets (tablet_no,device_id,device_bound_at) VALUES ('91','A1B2C3D4E5F6','x')")
+rejected('eszközazonosító 11 jegy', "INSERT INTO tablets (tablet_no,device_id,device_bound_at) VALUES ('92','a1b2c3d4e5f','x')")
+rejected('eszközazonosító kötési idő nélkül', "INSERT INTO tablets (tablet_no,device_id) VALUES ('93','a1b2c3d4e5f6')")
+rejected('felülírás ideje eszköz nélkül', "INSERT INTO tablets (tablet_no,device_rebound_at) VALUES ('94','x')")
 
 # --- rendelések (RN000001 minta) ------------------------------------------------
-uid = dict(db.execute('SELECT username, id FROM users'))
-def order(oid, no, user, cust, lines, flags='', note=None, wnote=None, deliv='2026-12-09'):
+def order(oid, no, tablet, cust, lines, flags='', note=None, wnote=None, deliv='2026-12-09'):
     tn = sum(l[6] * l[5] for l in lines); tg = sum(l[7] * l[5] for l in lines)
-    db.execute('''INSERT INTO orders (id,order_no,user_id,customer_id,requested_delivery,note,writer_note,flags,
+    db.execute('''INSERT INTO orders (id,order_no,submitted_by,customer_id,requested_delivery,note,writer_note,flags,
                   total_net_f,total_gross,recorded_at,received_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-               (oid, no, uid[user], cust, deliv, note, wnote, flags, tn, tg, '2026-12-15T09:42:00Z', '2026-12-15T13:05:00Z'))
+               (oid, no, tablet, cust, deliv, note, wnote, flags, tn, tg, '2026-12-15T09:42:00Z', '2026-12-15T13:05:00Z'))
     for l in lines:
         db.execute('''INSERT INTO order_lines (order_id,no,kind,product_id,package_id,name,quantity,net_unit_f,gross_unit,
                       list_net_unit_f,purchase_net_f,vat_bp,price_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''', (oid, *l))
     return tn, tg
 
 PL = lambda no, pid, name, q, net, lst, pur, vat, why=None: (no,'product',pid,None,name,q,net,gross(net,vat),lst,pur,vat,why)
-tn, tg = order('3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22', '01-20261215-001', 'kovacs.peter', 'V-20001', [
+tn, tg = order('3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22', '01-20261215-001', '01', 'V-20001', [
     PL(1,'10001','Napraforgó-étolaj 1 l',2,f('672.44'),f('707.87'),f('566.30'),2700,'Törzsvásárlói kedvezmény'),
     (2,'package',None,'CS-01','Reggeliző csomag',1,274852,3172,None,None,None,None),
     PL(3,'14007','Fekete tea, 20 filter',6,f('432.28'),f('432.28'),f('345.82'),2700)],
@@ -91,7 +92,7 @@ check('minta 1: nettó 6687.08, bruttó 8174', (tn, tg) == (668708, 8174))
 check('minta 1: order_totals egyezik', db.execute("SELECT total_net_f,total_gross FROM order_totals WHERE order_id LIKE '3f6c%'").fetchone() == (668708, 8174))
 check('csomagpillanatkép bruttó = csomagsor bruttó',
       db.execute("SELECT sum(gross_unit*quantity) FROM order_package_items WHERE order_id LIKE '3f6c%'").fetchone()[0] == 3172)
-tn, tg = order('9a1d7e52-4c3b-4f0e-8d16-2b7c5e9f0a31', '02-20261215-001', 'nagy.anna', 'V-20002', [
+tn, tg = order('9a1d7e52-4c3b-4f0e-8d16-2b7c5e9f0a31', '02-20261215-001', '02', 'V-20002', [
     PL(1,'11002','Tartós tej 2,8% 1 l',24,f('360.95'),f('360.95'),f('288.76'),500)], deliv='2026-12-08')
 check('minta 2: nettó 8662.80, bruttó 9096', (tn, tg) == (866280, 9096))
 check('generált oszlopok: tablet_no, order_day, order_seq',
@@ -113,17 +114,19 @@ rejected('nem létező cikk (FK)', ins, (oid,9,'product','99999',None,'x',1,4322
 
 # --- rendelésszám ------------------------------------------------------------------
 base = ('V-20001','2026-12-20',0,0,'2026-12-15T10:00:00Z')
-oins = 'INSERT INTO orders (id,order_no,user_id,customer_id,requested_delivery,total_net_f,total_gross,recorded_at) VALUES (?,?,?,?,?,?,?,?)'
-rejected('rossz formátum (perjel)', oins, ('u1','01/20261215.002',1,*base))
-rejected('000 sorszám', oins, ('u2','01-20261215-000',1,*base))
-rejected('ugyanaz a szám más UUID-val', oins, ('u3','01-20261215-001',1,*base))
-rejected('ugyanaz a UUID újra', oins, ('3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22','01-20261215-009',1,*base))
+oins = 'INSERT INTO orders (id,order_no,submitted_by,customer_id,requested_delivery,total_net_f,total_gross,recorded_at) VALUES (?,?,?,?,?,?,?,?)'
+rejected('rossz formátum (perjel)', oins, ('u1','01/20261215.002','01',*base))
+rejected('000 sorszám', oins, ('u2','01-20261215-000','01',*base))
+rejected('ugyanaz a szám más UUID-val', oins, ('u3','01-20261215-001','01',*base))
+rejected('00 tabletszám a rendelésszámban', oins, ('u4','00-20261215-002','01',*base))
+rejected('ismeretlen beküldő tablet (FK)', oins, ('u5','01-20261215-007','99',*base))
+rejected('ugyanaz a UUID újra', oins, ('3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22','01-20261215-009','01',*base))
 rejected('ismeretlen állapot', "UPDATE orders SET status='review' WHERE order_no='02-20261215-001'")
 rejected('exported RN fájl nélkül', "UPDATE orders SET status='exported', exported_at='2026-12-15T13:06:00Z' WHERE order_no='02-20261215-001'")
 rejected('error hibaszöveg nélkül', "UPDATE orders SET status='error' WHERE order_no='02-20261215-001'")
 rejected('kiírónak szóló megjegyzés > 1000', "UPDATE orders SET writer_note=? WHERE order_no='02-20261215-001'", ('x'*1001,))
 for no in ('01-20261215-004', '01-20261215-005', '01-20261214-003'):
-    db.execute(oins, ('u-' + no, no, 1, *base))
+    db.execute(oins, ('u-' + no, no, '01', *base))
 gaps = [r[0] for r in db.execute('SELECT missing_order_no FROM report_order_no_gaps')]
 check('hiányzó sorszámok: 01-…15-002, -003; 01-…14-001, -002',
       gaps == ['01-20261215-002','01-20261215-003','01-20261214-001','01-20261214-002'])
@@ -150,8 +153,53 @@ check('utolsó fájl típusonként', li == [('CK','CK000001.XML'),('FH','FH00000
 check('importproblémák: hibás CK + kihagyott sor', len(db.execute('SELECT * FROM report_import_problems').fetchall()) == 2)
 check('utolsó RN', db.execute('SELECT file_name FROM report_last_export').fetchone()[0] == 'RN000001.XML')
 check('exporthibák', db.execute('SELECT order_no FROM report_export_errors').fetchall() == [('01-20261215-004',)])
-st = dict(db.execute('SELECT username, account_state FROM report_users'))
-check('fiókállapotok', st == {'kovacs.peter':'aktív','nagy.anna':'aktív','toth.eva':'PIN-re vár','szabo.janos':'letiltva'})
+
+# --- eszközkötés (+80, +81) -----------------------------------------------------------
+# Pontosan a schema.sql megjegyzésében leírt lépésekkel; rebind = a konfigurációs fájl értéke.
+def sync_auth(tablet, dev, at, rebind=None):
+    with db:
+        row = db.execute('SELECT active, device_id FROM tablets WHERE tablet_no=?', (tablet,)).fetchone()
+        reason = None
+        if row is None: reason = 'unknown_tablet'
+        elif row[0] == 0: reason = 'inactive'
+        elif row[1] is None: db.execute('UPDATE tablets SET device_id=?, device_bound_at=? WHERE tablet_no=?', (dev, at, tablet))
+        elif row[1] == dev: pass
+        elif rebind == dev: db.execute('UPDATE tablets SET device_id=?, device_rebound_at=? WHERE tablet_no=?', (dev, at, tablet))
+        else: reason = 'other_device'
+        if reason:
+            db.execute('''INSERT INTO device_rejects (tablet_no, device_id, reason, first_at, last_at) VALUES (?,?,?,?,?)
+                          ON CONFLICT (tablet_no, device_id) DO UPDATE SET reason = excluded.reason,
+                              last_at = excluded.last_at, attempts = attempts + 1''', (tablet, dev, reason, at, at))
+            return reason
+        db.execute('DELETE FROM device_rejects WHERE tablet_no=? AND device_id=?', (tablet, dev))
+        db.execute('UPDATE tablets SET last_sync_at=? WHERE tablet_no=?', (at, tablet))
+        return 'ok'
+A, B, C, E = 'a1b2c3d4e5f6', '0f0e0d0c0b0a', 'c0ffee000001', '123456abcdef'
+check('első eszköz megköti a számot', sync_auth('01', A, '2026-12-16T08:00:00Z') == 'ok')
+check('ugyanaz az eszköz újra rendben', sync_auth('01', A, '2026-12-16T08:30:00Z') == 'ok')
+check('másik eszköz ugyanazzal a számmal: elutasítva', sync_auth('01', B, '2026-12-16T09:00:00Z') == 'other_device')
+sync_auth('01', B, '2026-12-16T09:10:00Z')
+check('elutasítás a riportban: kötött eszköz, próbálkozások',
+      db.execute("SELECT tablet_no, device_id, reason_text, bound_device_id, first_at, last_at, attempts FROM report_device_rejects").fetchall()
+      == [('01', B, 'Másik eszközhöz kötött szám', A, '2026-12-16T09:00:00Z', '2026-12-16T09:10:00Z', 2)])
+check('más rebind érték nem köt át', sync_auth('01', B, '2026-12-16T09:20:00Z', rebind=C) == 'other_device')
+check('felülírás a konfigurációs fájlból: átköt', sync_auth('01', B, '2026-12-16T10:00:00Z', rebind=B) == 'ok')
+check('átkötés után: új eszköz, első kötés ideje marad, felülírás ideje, elutasítás törölve',
+      db.execute("SELECT device_id, device_bound_at, device_rebound_at FROM tablets WHERE tablet_no='01'").fetchone()
+      == (B, '2026-12-16T08:00:00Z', '2026-12-16T10:00:00Z')
+      and db.execute("SELECT count(*) FROM device_rejects WHERE tablet_no='01' AND device_id=?", (B,)).fetchone()[0] == 0)
+check('átkötés után a régi eszköz elutasítva', sync_auth('01', A, '2026-12-16T10:05:00Z', rebind=B) == 'other_device')
+check('letiltott tablet elutasítva', sync_auth('04', E, '2026-12-16T10:10:00Z') == 'inactive')
+check('letiltott tablet nem köt eszközt', db.execute("SELECT device_id FROM tablets WHERE tablet_no='04'").fetchone()[0] is None)
+check('ismeretlen tabletszám elutasítva', sync_auth('55', C, '2026-12-16T10:20:00Z') == 'unknown_tablet')
+sync_auth('02', C, '2026-12-16T10:30:00Z')
+rejected('elutasítás ismeretlen okkal', "INSERT INTO device_rejects (tablet_no,device_id,reason,first_at,last_at) VALUES ('01','aaaaaaaaaaaa','x','x','x')")
+st = dict(db.execute('SELECT tablet_no, account_state FROM report_tablets'))
+check('fiókállapotok', st == {'01':'aktív','02':'aktív','03':'még nem szinkronizált','04':'letiltva'})
+check('riport: elutasított eszközök tabletenként (01: régi eszköz, 04: letiltva)',
+      dict(db.execute('SELECT tablet_no, rejected_devices FROM report_tablets')) == {'01':1,'02':0,'03':0,'04':1})
+check('riport: utolsó beküldés tabletenként',
+      db.execute("SELECT last_submit_at FROM report_tablets WHERE tablet_no='02'").fetchone()[0] == '2026-12-15T13:05:00Z')
 db.execute("UPDATE orders SET received_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')")
 check('mai rendelések (összes, jelzéses, exportra vár, hibás)',
       db.execute('SELECT * FROM report_orders_today').fetchone() == (5, 1, 1, 1))
@@ -159,58 +207,66 @@ check('mai rendelések (összes, jelzéses, exportra vár, hibás)',
 # --- jelentett számok (+77, +79) ---------------------------------------------------------
 # A feldolgozás pontosan a schema.sql megjegyzésében leírt lépésekkel.
 import json
-def report(user, at, nos, tablet, day):
+def report(by, at, nos, tablet, day):
     with db:
         mx = db.execute('SELECT coalesce(max(max_seq), 0) FROM tablet_day_max_seq WHERE tablet_no=? AND order_day=?',
                         (tablet, day)).fetchone()[0]
         js = json.dumps(nos)
         db.execute('''UPDATE reported_order_nos SET pending = 0
-                      WHERE user_id = ?1 AND pending = 1 AND order_no NOT IN (SELECT value FROM json_each(?3))''',
-                   (uid[user], at, js))
-        db.execute('''INSERT INTO reported_order_nos (order_no, user_id, first_reported_at, last_reported_at)
+                      WHERE reported_by = ?1 AND pending = 1 AND order_no NOT IN (SELECT value FROM json_each(?3))''',
+                   (by, at, js))
+        db.execute('''INSERT INTO reported_order_nos (order_no, reported_by, first_reported_at, last_reported_at)
                       SELECT value, ?1, ?2, ?2 FROM json_each(?3) WHERE true
-                      ON CONFLICT (order_no) DO UPDATE SET pending = 1, user_id = excluded.user_id,
+                      ON CONFLICT (order_no) DO UPDATE SET pending = 1, reported_by = excluded.reported_by,
                                                            last_reported_at = excluded.last_reported_at''',
-                   (uid[user], at, js))
-        db.execute('UPDATE users SET pending_count=?, pending_reported_at=? WHERE id=?', (len(nos), at, uid[user]))
+                   (by, at, js))
+        db.execute('UPDATE tablets SET pending_count=?, pending_reported_at=? WHERE tablet_no=?', (len(nos), at, by))
     return mx
 gaps3 = lambda: db.execute("""SELECT missing_order_no, gap_group, reported_by, last_reported_at
                               FROM report_order_no_gaps WHERE tablet_no='03'""").fetchall()
 D = '20261216'
-db.execute(oins, ('u-03-001', '03-20261216-001', uid['nagy.anna'], *base))
-check('jelentés előtt: legnagyobb = 1', report('nagy.anna', '2026-12-16T08:00:00Z', [], '03', D) == 1)
+db.execute(oins, ('u-03-001', '03-20261216-001', '03', *base))
+check('jelentés előtt: legnagyobb = 1', report('03', '2026-12-16T08:00:00Z', [], '03', D) == 1)
 check('legnagyobb a jelentés előtt számolva (az első jelentés még nem számít bele)',
-      report('nagy.anna', '2026-12-16T09:00:00Z', ['03-20261216-002', '03-20261216-003'], '03', D) == 1)
+      report('03', '2026-12-16T09:00:00Z', ['03-20261216-002', '03-20261216-003'], '03', D) == 1)
 check('legnagyobb a jelentett számokkal: 3',
       db.execute("SELECT max_seq FROM tablet_day_max_seq WHERE tablet_no='03' AND order_day=?", (D,)).fetchone()[0] == 3)
-check('hiányzó: 002, 003 „A tableten vár”, Nagy Annától',
-      gaps3() == [('03-20261216-002','A tableten vár','Nagy Anna','2026-12-16T09:00:00Z'),
-                  ('03-20261216-003','A tableten vár','Nagy Anna','2026-12-16T09:00:00Z')])
+check('hiányzó: 002, 003 „A tableten vár”, a 03-as tablettől',
+      gaps3() == [('03-20261216-002','A tableten vár','03','2026-12-16T09:00:00Z'),
+                  ('03-20261216-003','A tableten vár','03','2026-12-16T09:00:00Z')])
 # a 002 beérkezik; a következő jelentés már csak a 003-at tartalmazza
-db.execute(oins, ('u-03-002', '03-20261216-002', uid['nagy.anna'], *base))
-report('nagy.anna', '2026-12-16T10:00:00Z', ['03-20261216-003'], '03', D)
-check('beérkezett szám nem hiányzó', gaps3() == [('03-20261216-003','A tableten vár','Nagy Anna','2026-12-16T10:00:00Z')])
+db.execute(oins, ('u-03-002', '03-20261216-002', '03', *base))
+report('03', '2026-12-16T10:00:00Z', ['03-20261216-003'], '03', D)
+check('beérkezett szám nem hiányzó', gaps3() == [('03-20261216-003','A tableten vár','03','2026-12-16T10:00:00Z')])
 # törölt tárhely, újratelepítés: üres jelentés – a 003 nem ismétlődhet
-mx = report('nagy.anna', '2026-12-16T11:00:00Z', [], '03', D)
+mx = report('03', '2026-12-16T11:00:00Z', [], '03', D)
 check('újratelepítés után is 3 (nem ad ki újra 003-at)', mx == 3)
-check('újratelepítés után is 3 (a következő szinkronnál is)', report('nagy.anna', '2026-12-16T11:05:00Z', [], '03', D) == 3)
+check('újratelepítés után is 3 (a következő szinkronnál is)', report('03', '2026-12-16T11:05:00Z', [], '03', D) == 3)
 check('a 003 „Ismeretlen”, látszik, mikor jelentették utoljára',
-      gaps3() == [('03-20261216-003','Ismeretlen','Nagy Anna','2026-12-16T10:00:00Z')])
+      gaps3() == [('03-20261216-003','Ismeretlen','03','2026-12-16T10:00:00Z')])
 # ugyanaz a szám újra jelentve: visszakerül „A tableten vár”-ba, az első jelentés ideje marad
-report('nagy.anna', '2026-12-16T12:00:00Z', ['03-20261216-003'], '03', D)
+report('03', '2026-12-16T12:00:00Z', ['03-20261216-003'], '03', D)
 check('újra jelentve: „A tableten vár”, first_reported_at marad',
       db.execute("SELECT pending, first_reported_at, last_reported_at FROM reported_order_nos WHERE order_no='03-20261216-003'").fetchone()
       == (1, '2026-12-16T09:00:00Z', '2026-12-16T12:00:00Z'))
-# más képviselő jelentése nem érinti Nagy Anna számait
-report('kovacs.peter', '2026-12-16T12:10:00Z', ['01-20261216-001'], '01', D)
-check('más képviselő jelentése nem állítja át', gaps3()[0][1] == 'A tableten vár')
+# más tablet jelentése nem érinti a 03-as számait
+report('01', '2026-12-16T12:10:00Z', ['01-20261216-001'], '01', D)
+check('más tablet jelentése nem állítja át', gaps3()[0][1] == 'A tableten vár')
 check('soha be nem érkezett nap: 01-…16-001 „A tableten vár”',
       db.execute("SELECT gap_group FROM report_order_no_gaps WHERE missing_order_no='01-20261216-001'").fetchone() == ('A tableten vár',))
 check('a régi hiányzók „Ismeretlen”, jelentés nélkül',
       db.execute("SELECT gap_group, reported_by, last_reported_at FROM report_order_no_gaps WHERE missing_order_no='01-20261215-002'").fetchone()
       == ('Ismeretlen', None, None))
-rejected('jelentett szám rossz formátumban', "INSERT INTO reported_order_nos (order_no,user_id,first_reported_at,last_reported_at) VALUES ('1-20261216-004',1,'x','x')")
-rejected('jelentett szám 000', "INSERT INTO reported_order_nos (order_no,user_id,first_reported_at,last_reported_at) VALUES ('03-20261216-000',1,'x','x')")
-rejected('jelentett szám ismeretlen képviselőtől (FK)', "INSERT INTO reported_order_nos (order_no,user_id,first_reported_at,last_reported_at) VALUES ('03-20261216-009',999,'x','x')")
+rejected('jelentett szám rossz formátumban', "INSERT INTO reported_order_nos (order_no,reported_by,first_reported_at,last_reported_at) VALUES ('1-20261216-004','01','x','x')")
+rejected('jelentett szám 000', "INSERT INTO reported_order_nos (order_no,reported_by,first_reported_at,last_reported_at) VALUES ('03-20261216-000','01','x','x')")
+rejected('jelentett szám 00 tabletszámmal', "INSERT INTO reported_order_nos (order_no,reported_by,first_reported_at,last_reported_at) VALUES ('00-20261216-001','01','x','x')")
+rejected('jelentett szám ismeretlen tablettől (FK)', "INSERT INTO reported_order_nos (order_no,reported_by,first_reported_at,last_reported_at) VALUES ('03-20261216-009','99','x','x')")
+# tabletszám-csere (+75): a 02-es (korábban 03-as) tablet a régi számú rendelést küldi és jelenti
+report('02', '2026-12-16T13:00:00Z', ['03-20261216-004'], '02', D)
+db.execute(oins, ('u-03-004', '03-20261216-004', '02', *base))
+check('tabletszám-csere után: régi számú rendelés más beküldővel',
+      db.execute("SELECT tablet_no, submitted_by FROM orders WHERE order_no='03-20261216-004'").fetchone() == ('03', '02'))
+check('tabletszám-csere után: a 03-as nap legnagyobb sorszáma 4',
+      db.execute("SELECT max_seq FROM tablet_day_max_seq WHERE tablet_no='03' AND order_day=?", (D,)).fetchone()[0] == 4)
 
 print(f'\n{ok} rendben, {fail} hiba'); sys.exit(fail > 0)

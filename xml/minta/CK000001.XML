@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="IBM852"?>
-<Products schemaVersion="1.3" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="3">
+<Products schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="3">
 <Product id="10001" name="Napraforg¢-‚tolaj 1 l" unit="db" category="Alap‚lelmiszer" netPrice="707.87" purchaseNetPrice="566.30" vatRate="27.00"/>
 <Product id="11002" name="Tart¢s tej 2,8% 1 l" unit="db" category="Tejterm‚k, toj s" netPrice="360.95" purchaseNetPrice="288.76" vatRate="5.00"/>
 <Product id="14007" name="Fekete tea, 20 filter" unit="db" category="K v‚, tea" netPrice="432.28" purchaseNetPrice="345.82" vatRate="27.00"/>

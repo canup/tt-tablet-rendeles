@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="IBM852"?>
-<Users schemaVersion="1.3" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="4">
-<User username="kovacs.peter" name="Kov cs P‚ter" priceRight="limited" maxDiscountPct="10.00" active="1" pin="4821"/>
-<User username="nagy.anna" name="Nagy Anna" priceRight="free" active="1" pin="731905"/>
-<User username="szabo.janos" name="Szab¢ J nos" priceRight="none" active="0"/>
-<User username="toth.eva" name="T¢th va" priceRight="none" active="1"/>
+<Users schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="4">
+<User tabletNo="01" priceRight="limited" maxDiscountPct="10.00" active="1"/>
+<User tabletNo="02" priceRight="free" active="1"/>
+<User tabletNo="03" priceRight="none" active="1"/>
+<User tabletNo="04" priceRight="none" active="0"/>
 </Users>
