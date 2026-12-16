@@ -320,7 +320,8 @@ const STORE_KEY='tt-proto-v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function rnd(x,d){d=d||0;const f=Math.pow(10,d);return Math.sign(x)*Math.round(Math.abs(x)*f+Number.EPSILON)/f}
 /* pénz: egész fillér (net, listNet, unitNet, purchase); áfa és kedvezmény századszázalékban (vat, bp) – D-0XX+67, ugyanaz, mint a tablet-db.js 1.2 */
-const grossOf=(netF,vatBp)=>Math.floor((netF*(10000+vatBp)+500000)/1000000);
+/* bruttó előjelszimmetrikusan (D-0XX+91, tablet-db.js 1.6): az engedménycikk negatív bruttója a pozitív párja ellentettje */
+const grossOf=(netF,vatBp)=>{const g=Math.floor((Math.abs(netF)*(10000+vatBp)+500000)/1000000);return netF<0?-g:g};
 const netFromGross=(g,vatBp)=>{const d=10000+vatBp;return Math.floor((g*2000000+d)/(2*d))};
 const discountFloorF=(listF,bp)=>Math.ceil(listF*(10000-bp)/10000);
 const pctTxt=bp=>String(bp/100).replace('.',',');
@@ -464,6 +465,11 @@ function seed(){
    [['Napraforgó-étolaj 1 l',15],['Tartós tej 2,8% 1 l',12],['Kristálycukor 1 kg',10],['Ásványvíz 1,5 l, 6 db',8],['Fekete tea',null]].forEach(([n,u])=>{products[byName(n)].upc=u})}
   const packages={};
   K_SEED.forEach(([id,name,items])=>{packages[id]={id,name,active:true,items:items.map(([pre,q])=>{const pid=byName(pre);return {pid,q,net:Math.round(products[pid].net*0.92)}})}});
+  /* engedménycikk (D-0XX+91, CK Product@netPrice < 0): a cikklistában nem látszik, önállóan nem rendelhető, csak csomag tétele;
+     a csomagba a képviselő eddig is két sort írt: a sört és az engedményt */
+  products['16999']={id:'16999',name:'Engedmény sörös csomaghoz',unit:'db',cat:'Sör, bor',net:-23622,purchase:0,vat:2700,stock:0,active:true,upc:null};
+  {const beer=byName('Világos sör 0,5 l dobozos');
+   packages['CS-07']={id:'CS-07',name:'Sörös csomag engedménnyel',active:true,items:[{pid:beer,q:6,net:products[beer].net},{pid:'16999',q:1,net:-23622}]}}
   const customers={};const usedNames=new Set();let cn=20000;
   while(cn<20140){
     const nm=C_NAMES[Math.floor(R()*C_NAMES.length)], ty=C_TYPES[Math.floor(R()*C_TYPES.length)];
@@ -538,7 +544,7 @@ function seed(){
   Object.values(tablets).forEach(x=>{if(x.closed){const ob=outbox.concat([ob3]).filter(o=>o.user===x.u);x.closed.nos=ob.map(o=>o.orderNo);x.closed.n=ob.length;x.closed.old=ob.filter(o=>t-o.closedAt>=DAY).length}});
   const tseq=seqs['01'+today]||0;
   return {
-    v:8, view:'tablet', site:'Debrecen', online:true, offsetMs:0, demoOpen:true, exportFail:false,
+    v:9, view:'tablet', site:'Debrecen', online:true, offsetMs:0, demoOpen:true, exportFail:false,
     settings:{green:60,yellow:240,tabletSync:15,deliveryMin:1,importMin:30,closedWarnDays:1,qtyWarn:1000,exportRetryMin:5},
     server,
     /* a tablet helyi adatai: tabletszám, eszközazonosító, helyi PIN lenyomata, árjog az utolsó szinkronból, zárolás (tablet-db.js 1.4) */
@@ -567,7 +573,7 @@ const PO_L={none:'nincs',limited:'korlátozott',free:'szabad'};
 
 /* ---------- állapot ---------- */
 let S;
-try{const raw=localStorage.getItem(STORE_KEY);S=raw?JSON.parse(raw):null;if(!S||S.v!==8)S=null}catch(e){S=null}
+try{const raw=localStorage.getItem(STORE_KEY);S=raw?JSON.parse(raw):null;if(!S||S.v!==9)S=null}catch(e){S=null}
 if(!S)S=seed();
 S.ui.modal=null;
 let syncing=false, toastTimer=null, resetArmed=false;
@@ -594,7 +600,8 @@ function lineNet(l){
 }
 const totals=lines=>({gross:lines.reduce((s,l)=>s+lineGross(l),0),net:lines.reduce((s,l)=>s+lineNet(l),0)});
 function pkgGross(k,products){return k.items.reduce((s,i)=>s+grossOf(i.net,products[i.pid].vat)*i.q,0)}
-function pkgAvail(k,products){return Math.min.apply(null,k.items.map(i=>Math.floor(Math.max(0,products[i.pid].stock)/i.q)))}
+/* az engedménytétel (negatív ár, D-0XX+91) nem számít a készletnél */
+function pkgAvail(k,products){const it=k.items.filter(i=>i.net>=0&&products[i.pid].net>=0);return it.length?Math.min.apply(null,it.map(i=>Math.floor(Math.max(0,products[i.pid].stock)/i.q))):0}
 function stockChip(n,unit,upc){if(n<=0)return '<span class="chip sq bad stockc">Nincs készlet</span>';const tx=esc(stockTxt(n,unit,upc));if(n<=20)return '<span class="chip sq warn stockc">'+tx+'</span>';return '<span class="chip sq ok stockc">'+tx+'</span>'}
 /* karton (D-0XX+84, +85; tablet-db.js 1.5): a qty mindig a cikk egységében, a karton csak a rendelés módja és a kijelzés.
    Cikksor: ou = 'carton' (hiánya: egységre), upc = a kartonméret pillanatképe (csak kartonos sornál). Egy cikk egy sor. */
@@ -842,7 +849,7 @@ function loginView(){
        '<div class="chip '+(S.online?'ok':'warn')+'" style="align-self:flex-start;padding:8px 12px">'+(S.online?I.wifi+' Online · a szerver elérhető':I.wifioff+' Offline · a belépés így is működik')+'</div>'+
        '<span class="lbl">Mintaadat: a 01-es tablet PIN-je 1234 (a Beállításokban módosítható; rendszergazda-PIN: 12358)</span>'+
      '</form>'+
-     '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.3 · '+esc(tabName(t.tabletNo))+'</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+     '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.4 · '+esc(tabName(t.tabletNo))+'</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
    '</div></div></div>';
 }
 /* zárolás (D-0XX+80, +82): letiltás, ismeretlen tabletszám vagy másik eszköz – belépni sem lehet */
@@ -856,7 +863,7 @@ function lockView(){
      '<span class="muted small">Zárolva: '+esc(hhmm(t.locked.at)+' · '+ago(t.locked.at))+'. A tablet '+S.settings.tabletSync+' percenként magától is újrapróbálja.</span>'+
      '<button class="btn primary'+(syncing?' spin':'')+'" data-act="sync" style="height:56px;font-size:17px">'+I.sync+' Újrapróbálás most</button>'+
    '</div>'+
-   '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.3</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+   '<div class="dev"><span>Fejlesztő: Canup Bt. · v1.4</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
    '</div></div></div>';
 }
 function loginBrand(){
@@ -942,7 +949,7 @@ function productList(){
       '<span class="pr">'+ft(pkgGross(k,c.products))+'<br><span class="small muted" style="font-weight:400;display:inline-flex;gap:4px;align-items:center">'+I.lock+'fix ár</span></span>'+
       '<button class="icon-btn" data-act="add-k" data-id="'+k.id+'" aria-label="'+esc(k.name)+' hozzáadása">'+I.plus+'</button></div>'}).join('');
   }
-  const ps=Object.values(c.products).filter(p=>p.active&&(!S.ui.pcat||p.cat===S.ui.pcat)&&(!q||p.name.toLowerCase().includes(q)||p.id.includes(q)));
+  const ps=Object.values(c.products).filter(p=>p.active&&p.net>=0&&(!S.ui.pcat||p.cat===S.ui.pcat)&&(!q||p.name.toLowerCase().includes(q)||p.id.includes(q)));
   if(!ps.length)return '<div class="empty">Nincs találat.</div>';
   const head='<div class="small muted" style="padding:8px 14px;border-bottom:1px solid var(--line)">'+ps.length+' cikk'+(S.ui.pcat?' · '+esc(S.ui.pcat):'')+'</div>';
   return head+ps.map(p=>{const u=upcOf(p);return '<div class="prow"><div style="display:flex;flex-direction:column;min-width:0"><span class="nm">'+esc(p.name)+'</span><span class="small muted">'+p.id+' · '+esc(p.unit)+(u?' · '+u+' '+esc(p.unit)+'/#':'')+(S.ui.pcat?'':' · '+esc(p.cat))+'</span></div>'+stockChip(p.stock,p.unit,u)+'<span class="pr">'+ft(grossOf(p.net,p.vat))+'</span>'+
@@ -1182,7 +1189,7 @@ function reportView(){
     [['Színjelzés: zöld / sárga határ',s.green+' / '+s.yellow+' perc'],['Tablet automatikus szinkron',s.tabletSync+' perc'],['Pegazus-fájlok ellenőrzése',s.importMin+' perc'],['Eszközkötés felülírása (rebind)',Object.keys(sv.rebind).length?Object.entries(sv.rebind).map(([k,v])=>k+' → '+v).join(', '):'nincs'],['Exportújrapróbálás hiba esetén',s.exportRetryMin+' perc'],['Legkorábbi kért szállítás',s.deliveryMin+' nap múlva'],['Figyelmeztetés el nem küldött lezárt rendelésre',s.closedWarnDays+' nap után'],['Figyelmeztetés nagy mennyiségre',huInt.format(s.qtyWarn)+' felett']]
      .map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b style="font-size:18px">'+esc(v)+'</b></div>').join('')+
    '</div></section>'+
-   '<div class="dev" style="justify-content:flex-end"><span>Fejlesztő: Canup Bt. · v1.3</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
+   '<div class="dev" style="justify-content:flex-end"><span>Fejlesztő: Canup Bt. · v1.4</span><img src="'+LOGO_CANUP+'" alt="Canup Informatika"></div>'+
   '</main></div>';
 }
 function reportText(){

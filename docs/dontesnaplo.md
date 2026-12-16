@@ -51,7 +51,7 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | `tablet-db.js` 1.6 | `isDiscountProduct`, `listableProducts`, `newProductLine` elutasítja, `packageAvailable` kihagyja, `grossPrice` szimmetrikus, `filler` negatívval | kész (2026-12-16) |
 | Pegazus (FoxPro) | `TTCKFLT`: az `ELADAR>=0` feltétel ki; `TT2CS`: csak a negatív összegű csomag marad ki; `TTXOPEN`: `schemaVersion="1.6"` | kész (2026-12-16), FoxPro alatt még nem futott |
 | Szerver (import, export) | CS-import: negatív összegű csomag elutasítása; `over_stock` számításából az engedménytétel ki | a szerverkód megírásakor |
-| Prototípus | engedménycikk elrejtése, engedményes mintacsomag | külön kérdés (canup) |
+| Prototípus | engedménycikk („Engedmény sörös csomaghoz”, −300 Ft) a cikklistában és a keresésben nem látszik; új csomag „Sörös csomag engedménnyel” (CS-07: 6 sör + 1 engedmény, 1794 Ft); a készletnél az engedménytétel nem számít; szimmetrikus bruttó; `S.v` 8 → 9 | kész (v1.4, 2026-12-16) |
 | Specifikáció | 4. fejezet (XSD 1.6), árazás és csomag fejezetek: engedménycikk | Claude-doksi, nincs a repóban – átvezetendő |
 
 ## Átvezetés (+84, karton)
