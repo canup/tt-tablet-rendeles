@@ -22,16 +22,17 @@ for f in sys.argv[2:]:
         if tag=='Item': exp = names  # két Item-típus, a séma sorrendje szerint mindkettő rendben
         if [n for n in exp if n in names] != names: errs.append(f'{i}. sor: attribútum-sorrend {names}')
         a = dict(re.findall(r'\s(\w+)="([^"]*)"', l))
-        if tag=='User':
+        if tag=='User':  # 1.4: tabletszám 01–99
+            if not re.fullmatch(r'0[1-9]|[1-9]\d', a.get('tabletNo','')): errs.append(f'{i}. sor: hibás tabletNo {a.get("tabletNo")}')
             if (a.get('priceRight')=='limited') != ('maxDiscountPct' in a): errs.append(f'{i}. sor: maxDiscountPct csak limited jognál, ott kötelező')
         if tag=='Order' and 'flags' in a:
             fl=a['flags'].split(' ')
             if fl != sorted(fl, key=FLAGS.index) or len(set(fl))!=len(fl): errs.append(f'{i}. sor: flags sorrend/ismétlés')
-        if tag=='Order':  # 1.3: a rendelésszám napja valós dátum, a sorszám 001-től
-            m2 = re.fullmatch(r'\d\d-(\d{4})(\d\d)(\d\d)-(\d{3})', a.get('orderNo',''))
+        if tag=='Order':  # 1.3: a rendelésszám napja valós dátum, a sorszám 001-től; 1.4: tabletszám 01–99
+            m2 = re.fullmatch(r'(\d\d)-(\d{4})(\d\d)(\d\d)-(\d{3})', a.get('orderNo',''))
             try:
-                import datetime; datetime.date(int(m2[1]), int(m2[2]), int(m2[3]))
-                if m2[4] == '000': raise ValueError
+                import datetime; datetime.date(int(m2[2]), int(m2[3]), int(m2[4]))
+                if m2[5] == '000' or m2[1] == '00': raise ValueError
             except Exception: errs.append(f'{i}. sor: hibás orderNo {a.get("orderNo")}')
     root = ET.fromstring(raw)
     n = len(root.findall(REC[root.tag]))

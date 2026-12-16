@@ -1,6 +1,15 @@
 -- =====================================================================
 --  Tabletes rendelésfelvétel – szerveroldali adatbázis (SQLite)
---  Verzió: 2.1  (2026-12-16)
+--  Verzió: 2.2  (2026-12-16)
+--   2.2: +80/+81: a tablet a képviselő. A users tábla helyett tablets,
+--        kulcsa a tabletszám (01–99); nincs felhasználónév, név, PIN és
+--        token_version (belépés csak a tableten beállított helyi PIN-nel).
+--        Eszközkötés: a szerver a tabletszámot az első eszközhöz köti
+--        (tablets.device_id), másik eszközt elutasít (device_rejects);
+--        felülírás a konfigurációs fájlból. orders.user_id helyett
+--        submitted_by, reported_order_nos.user_id helyett reported_by
+--        (a beküldő / jelentő tablet száma). Riport: report_tablets
+--        (report_users helyett), report_device_rejects.
 --   2.1: +77/+79: a tablet a lezárt, el nem küldött rendelések SZÁMAIT is
 --        jelenti; a szerver minden jelentett számot megőriz
 --        (reported_order_nos); a tablet aznapi legnagyobb sorszáma a
@@ -24,9 +33,9 @@
 --  Legalább SQLite 3.37 kell (STRICT táblák, generált oszlopok).
 -- =====================================================================
 --  Alapelvek
---   * Törzsadat (products, stock, customers, packages, users): a Pegazus a
+--   * Törzsadat (products, stock, customers, packages, tablets): a Pegazus a
 --     forrás, csak az import írja. A Pegazus mindig TELJES listát küld:
---       - kimaradt cikk / vevő / csomag / felhasználó: active = 0
+--       - kimaradt cikk / vevő / csomag / tablet: active = 0
 --       - kimaradt cikk készlete 0
 --   * Pénz: EGÉSZ FILLÉRBEN (*_f oszlopok), 707.87 Ft = 70787.
 --     ÁFA-kulcs és százalék: századszázalékban (*_bp), 27.00 % = 2700.
@@ -115,42 +124,84 @@ JOIN products p ON p.id = pi.product_id
 GROUP BY pi.package_id;
 
 -- ---------------------------------------------------------------------
---  Felhasználók (képviselők) – a Pegazus adja (FH fájl), nem szerkeszthető
+--  Tabletek (= képviselők) – a Pegazus adja (FH fájl, User@tabletNo)
 -- ---------------------------------------------------------------------
---  Belépés: felhasználónév + PIN (4–6 számjegy). A PIN-t a Pegazus adja,
---  jelszó nincs. Új PIN vagy letiltás: token_version + 1, a tablet a
---  következő szinkronnál kijelentkezik. A PIN szándékosan nyíltan tárolt
---  (az FH fájlban is nyíltan van; a rendszer feltörése nem cél).
+--  Egy tablet = egy képviselő (+79, +80). A szerver felé a tabletszám
+--  azonosít; név nincs (a Pegazus társítja a tablethez, +81). Belépés csak
+--  a tableten beállított helyi PIN-nel, a szerver a PIN-t nem látja. A
+--  szerver felé a hitelesítést a hálózati hozzáférés (VPN / telephelyi
+--  hálózat) adja.
 --  Árjog (csak egyedi cikkre, csomagra soha):
 --   none    = csak listaár
 --   limited = legfeljebb max_discount_bp századszázalék kedvezmény, emelés nincs
 --   free    = szabad
 --  Mindig: felülírt nettó >= nettó beszerzési ár, és indoklás kötelező.
---  Riport fiókállapot: active = 0 -> letiltva; pin IS NULL -> PIN-re vár;
---  egyébként aktív.
+--
+--  Eszközkötés (+80, +81): a tablet telepítéskor véletlen eszközazonosítót
+--  készít (12 hexa jegy) és minden szinkronkor küldi a tabletszámmal együtt.
+--  A szinkronkérés ellenőrzése, EGY tranzakcióban (?1 = tabletszám,
+--  ?2 = eszközazonosító, ?3 = most, :rebind = a konfigurációs fájl
+--  rebind[tabletszám] értéke vagy NULL):
+--    1. SELECT active, device_id FROM tablets WHERE tablet_no = ?1;
+--         nincs sor  -> elutasítás 'unknown_tablet'
+--         active = 0 -> elutasítás 'inactive' (a tablet zárol)
+--    2. device_id IS NULL      -> UPDATE tablets SET device_id = ?2, device_bound_at = ?3
+--       device_id = ?2         -> rendben
+--       :rebind = ?2           -> UPDATE tablets SET device_id = ?2, device_rebound_at = ?3
+--                                 (a rendszergazda tudatos felülírása; a régi eszköz
+--                                 ettől kezdve elutasított)
+--       egyébként             -> elutasítás 'other_device'
+--    3. Elfogadáskor: DELETE FROM device_rejects WHERE tablet_no = ?1 AND device_id = ?2;
+--       UPDATE tablets SET last_sync_at = ?3 (teljes sikeres szinkron végén).
+--  Elutasítás:
+--    INSERT INTO device_rejects (tablet_no, device_id, reason, first_at, last_at)
+--    VALUES (?1, ?2, :reason, ?3, ?3)
+--    ON CONFLICT (tablet_no, device_id) DO UPDATE SET reason = excluded.reason,
+--        last_at = excluded.last_at, attempts = attempts + 1;
+--  Az elutasított tablet nem küldhet rendelést és jelentést sem.
+--  Riport fiókállapot: active = 0 -> letiltva; device_id IS NULL -> még nem
+--  szinkronizált; egyébként aktív.
 
-CREATE TABLE users (
-    id                  INTEGER PRIMARY KEY,
-    username            TEXT    NOT NULL COLLATE NOCASE UNIQUE,  -- kis- és nagybetű nem számít
-    display_name        TEXT    NOT NULL,
+CREATE TABLE tablets (
+    tablet_no           TEXT    PRIMARY KEY
+                          CHECK (tablet_no GLOB '[0-9][0-9]' AND tablet_no <> '00'),
     price_right         TEXT    NOT NULL DEFAULT 'none'
                           CHECK (price_right IN ('none', 'limited', 'free')),
     max_discount_bp     INTEGER NOT NULL DEFAULT 0
                           CHECK (max_discount_bp BETWEEN 0 AND 10000),
     active              INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
-    pin                 TEXT    CHECK (pin IS NULL OR (length(pin) BETWEEN 4 AND 6
-                                                       AND pin NOT GLOB '*[^0-9]*')),
-    token_version       INTEGER NOT NULL DEFAULT 1,          -- növelése érvényteleníti a kiadott tokeneket
-    last_login_at       TEXT,
+    device_id           TEXT    CHECK (device_id IS NULL OR (length(device_id) = 12
+                                                             AND device_id NOT GLOB '*[^0-9a-f]*')),
+    device_bound_at     TEXT,                                -- első kötés ideje
+    device_rebound_at   TEXT,                                -- utolsó felülírás ideje (konfigurációs fájlból)
     last_sync_at        TEXT,                                -- utolsó sikeres teljes szinkron
-    last_tablet_no      TEXT,                                -- melyik tabletről szinkronizált utoljára
     -- a tablet szinkronkor jelenti a lezárt, el nem küldött rendeléseit (+65)
     pending_count       INTEGER NOT NULL DEFAULT 0 CHECK (pending_count >= 0),
     pending_oldest_at   TEXT,                                -- a legrégebbi lezárás ideje
     pending_reported_at TEXT,                                -- mikor jelentette
     created_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    CHECK (price_right = 'limited' OR max_discount_bp = 0)
+    CHECK (price_right = 'limited' OR max_discount_bp = 0),
+    CHECK ((device_id IS NULL) = (device_bound_at IS NULL)),
+    CHECK (device_rebound_at IS NULL OR device_id IS NOT NULL)
+) STRICT;
+
+-- Elutasított szinkronkérések tabletszám + eszköz szerint (a riport mutatja).
+-- A tabletszámra nincs idegen kulcs: ismeretlen (az FH-ban nem szereplő)
+-- szám is ide kerül.
+--   other_device   = a szám másik eszközhöz kötött (azonos tabletszám, vagy
+--                    újratelepített / törölt böngészőadatú tablet: felülírás a
+--                    konfigurációs fájlban)
+--   unknown_tablet = a tabletszám nincs az FH-ban
+--   inactive       = a tablet letiltott (FH active="0")
+CREATE TABLE device_rejects (
+    tablet_no    TEXT    NOT NULL CHECK (tablet_no GLOB '[0-9][0-9]' AND tablet_no <> '00'),
+    device_id    TEXT    NOT NULL CHECK (length(device_id) = 12 AND device_id NOT GLOB '*[^0-9a-f]*'),
+    reason       TEXT    NOT NULL CHECK (reason IN ('other_device', 'unknown_tablet', 'inactive')),
+    first_at     TEXT    NOT NULL,
+    last_at      TEXT    NOT NULL,
+    attempts     INTEGER NOT NULL DEFAULT 1 CHECK (attempts >= 1),
+    PRIMARY KEY (tablet_no, device_id)
 ) STRICT;
 
 -- ---------------------------------------------------------------------
@@ -175,11 +226,12 @@ CREATE TABLE orders (
     id                  TEXT    PRIMARY KEY,                 -- UUID, a tablet generálja
     order_no            TEXT    NOT NULL UNIQUE
                           CHECK (order_no GLOB '[0-9][0-9]-[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9]-[0-9][0-9][0-9]'
-                                 AND substr(order_no, 13) <> '000'),
-    tablet_no           TEXT    GENERATED ALWAYS AS (substr(order_no, 1, 2)) VIRTUAL,
+                                 AND substr(order_no, 1, 2) <> '00' AND substr(order_no, 13) <> '000'),
+    tablet_no           TEXT    GENERATED ALWAYS AS (substr(order_no, 1, 2)) VIRTUAL,   -- a szám kiadásakor beállított tabletszám
     order_day           TEXT    GENERATED ALWAYS AS (substr(order_no, 4, 8)) VIRTUAL,   -- ÉÉÉÉHHNN
     order_seq           INTEGER GENERATED ALWAYS AS (CAST(substr(order_no, 13, 3) AS INTEGER)) VIRTUAL,
-    user_id             INTEGER NOT NULL REFERENCES users(id),
+    -- a beküldő tablet; tabletszám-csere után (+75) eltérhet a tablet_no-tól
+    submitted_by        TEXT    NOT NULL REFERENCES tablets(tablet_no),
     customer_id         TEXT    NOT NULL REFERENCES customers(id),
     requested_delivery  TEXT    NOT NULL CHECK (date(requested_delivery) = requested_delivery),
     note                TEXT    CHECK (note IS NULL OR length(note) <= 250),        -- a vevőhöz, egysoros
@@ -202,7 +254,7 @@ CREATE TABLE orders (
     CHECK (status <> 'error' OR last_export_error IS NOT NULL)
 ) STRICT;
 CREATE INDEX orders_status_idx   ON orders (status);
-CREATE INDEX orders_user_idx     ON orders (user_id, received_at);
+CREATE INDEX orders_submitted_idx ON orders (submitted_by, received_at);
 CREATE INDEX orders_customer_idx ON orders (customer_id, received_at);
 CREATE INDEX orders_received_idx ON orders (received_at);
 CREATE INDEX orders_number_idx   ON orders (tablet_no, order_day, order_seq);
@@ -268,29 +320,32 @@ CREATE TABLE order_package_items (
 --  Jelentett rendelésszámok (+65, +77, +79)
 -- ---------------------------------------------------------------------
 --  A tablet szinkronkor jelenti a lezárt, el nem küldött rendelései
---  számát (users.pending_*) és a SZÁMAIT is. Egy tablet = egy képviselő;
---  elveszett tablet helyett új tablet jön, új tabletszámmal.
+--  számát (tablets.pending_*) és a SZÁMAIT is. Egy tablet = egy képviselő;
+--  elveszett tablet helyett új tablet jön, új tabletszámmal. A jelentő a
+--  szinkronizáló tablet (reported_by); tabletszám-csere után (+75) régi
+--  számú rendeléseket is jelenthet.
 --  A szerver minden valaha jelentett számot megőriz (nem töröl):
---    pending = 1  a képviselő legutóbbi jelentésében szerepelt („A tableten vár”)
+--    pending = 1  a tablet legutóbbi jelentésében szerepelt („A tableten vár”)
 --    pending = 0  korábban jelentette, a legutóbbiban már nem; ha be sem
 --                 érkezett: törölték, vagy elveszett a tablettel („Ismeretlen”)
 --  Mivel semmi nem törlődik, a tablet aznapi legnagyobb sorszáma
 --  (tablet_day_max_seq) a jelentés feldolgozásának sorrendjétől független:
 --  törölt tárhelyű, újratelepített tablet sem ad ki újra jelentett számot.
 --
---  A jelentés feldolgozása, EGY tranzakcióban (?1 = user_id,
+--  A jelentés feldolgozása, az eszközkötés ellenőrzése után, EGY
+--  tranzakcióban (?1 = a jelentő tabletszáma,
 --  ?2 = a jelentés ideje, ?3 = a számok JSON-tömbként, pl. '["01-20261216-002"]'):
 --    1. SELECT coalesce(max(max_seq), 0) FROM tablet_day_max_seq
 --        WHERE tablet_no = :tablet AND order_day = :nap;   -- ezt kapja vissza a tablet
 --    2. UPDATE reported_order_nos SET pending = 0
---        WHERE user_id = ?1 AND pending = 1
+--        WHERE reported_by = ?1 AND pending = 1
 --          AND order_no NOT IN (SELECT value FROM json_each(?3));
---    3. INSERT INTO reported_order_nos (order_no, user_id, first_reported_at, last_reported_at)
+--    3. INSERT INTO reported_order_nos (order_no, reported_by, first_reported_at, last_reported_at)
 --        SELECT value, ?1, ?2, ?2 FROM json_each(?3) WHERE true
---        ON CONFLICT (order_no) DO UPDATE SET pending = 1, user_id = excluded.user_id,
+--        ON CONFLICT (order_no) DO UPDATE SET pending = 1, reported_by = excluded.reported_by,
 --                                             last_reported_at = excluded.last_reported_at;
---    4. UPDATE users SET pending_count = …, pending_oldest_at = …, pending_reported_at = ?2
---        WHERE id = ?1;
+--    4. UPDATE tablets SET pending_count = …, pending_oldest_at = …, pending_reported_at = ?2
+--        WHERE tablet_no = ?1;
 --  A beérkezett rendelés száma itt maradhat (akár pending = 1-gyel a
 --  következő jelentésig): a riport a beérkezetteket nem mutatja hiányzónak.
 --  Takarítás egyelőre nincs (évente legfeljebb néhány ezer sor).
@@ -298,17 +353,17 @@ CREATE TABLE order_package_items (
 CREATE TABLE reported_order_nos (
     order_no            TEXT    PRIMARY KEY
                           CHECK (order_no GLOB '[0-9][0-9]-[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9]-[0-9][0-9][0-9]'
-                                 AND substr(order_no, 13) <> '000'),
+                                 AND substr(order_no, 1, 2) <> '00' AND substr(order_no, 13) <> '000'),
     tablet_no           TEXT    GENERATED ALWAYS AS (substr(order_no, 1, 2)) VIRTUAL,
     order_day           TEXT    GENERATED ALWAYS AS (substr(order_no, 4, 8)) VIRTUAL,
     order_seq           INTEGER GENERATED ALWAYS AS (CAST(substr(order_no, 13, 3) AS INTEGER)) VIRTUAL,
-    user_id             INTEGER NOT NULL REFERENCES users(id),
+    reported_by         TEXT    NOT NULL REFERENCES tablets(tablet_no),
     first_reported_at   TEXT    NOT NULL,
     last_reported_at    TEXT    NOT NULL,
     pending             INTEGER NOT NULL DEFAULT 1 CHECK (pending IN (0, 1))
 ) STRICT;
 CREATE INDEX reported_order_nos_number_idx ON reported_order_nos (tablet_no, order_day, order_seq);
-CREATE INDEX reported_order_nos_user_idx   ON reported_order_nos (user_id, pending);
+CREATE INDEX reported_order_nos_by_idx     ON reported_order_nos (reported_by, pending);
 
 -- A tablet napi legnagyobb sorszáma: beérkezett és valaha jelentett számokból.
 -- Ezt adja a szerver szinkronkor (+68, +77); a tablet csak növelhet rajta.
@@ -426,32 +481,51 @@ LIMIT 1;
 
 -- Exporthibás rendelések (a következő futás újrapróbálja)
 CREATE VIEW report_export_errors AS
-SELECT o.order_no, u.display_name AS sales_rep, o.received_at, o.export_attempts, o.last_export_error
-FROM orders o JOIN users u ON u.id = o.user_id
+SELECT o.order_no, o.submitted_by, o.received_at, o.export_attempts, o.last_export_error
+FROM orders o
 WHERE o.status = 'error'
 ORDER BY o.received_at;
 
--- Képviselők
-CREATE VIEW report_users AS
-SELECT u.username,
-       u.display_name,
-       u.price_right,
-       u.max_discount_bp,
-       CASE WHEN u.active = 0   THEN 'letiltva'
-            WHEN u.pin IS NULL  THEN 'PIN-re vár'
+-- Tabletek (= képviselők)
+CREATE VIEW report_tablets AS
+SELECT t.tablet_no,
+       t.price_right,
+       t.max_discount_bp,
+       CASE WHEN t.active = 0         THEN 'letiltva'
+            WHEN t.device_id IS NULL  THEN 'még nem szinkronizált'
             ELSE 'aktív' END                    AS account_state,
-       u.last_sync_at,
-       u.last_tablet_no,
-       u.pending_count,
-       u.pending_oldest_at,
-       u.pending_reported_at,
-       (SELECT max(o.received_at) FROM orders o WHERE o.user_id = u.id) AS last_submit_at
-FROM users u
-ORDER BY u.active DESC, u.display_name;
+       t.device_id,
+       t.device_bound_at,
+       t.device_rebound_at,
+       t.last_sync_at,
+       t.pending_count,
+       t.pending_oldest_at,
+       t.pending_reported_at,
+       (SELECT max(o.received_at) FROM orders o WHERE o.submitted_by = t.tablet_no) AS last_submit_at,
+       (SELECT count(*) FROM device_rejects r WHERE r.tablet_no = t.tablet_no)      AS rejected_devices
+FROM tablets t
+ORDER BY t.active DESC, t.tablet_no;
+
+-- Elutasított eszközök, legutóbbi elöl. Felülírás: a konfigurációs fájlban
+-- rebind[tablet_no] = device_id, utána a következő szinkron átköti.
+CREATE VIEW report_device_rejects AS
+SELECT r.tablet_no,
+       r.device_id,
+       CASE r.reason WHEN 'other_device'   THEN 'Másik eszközhöz kötött szám'
+                     WHEN 'unknown_tablet' THEN 'Ismeretlen tabletszám'
+                     ELSE 'Letiltott tablet' END AS reason_text,
+       r.reason,
+       t.device_id                               AS bound_device_id,
+       r.first_at,
+       r.last_at,
+       r.attempts
+FROM device_rejects r
+LEFT JOIN tablets t ON t.tablet_no = r.tablet_no
+ORDER BY r.last_at DESC;
 
 -- Hiányzó (be nem érkezett) rendelésszámok tabletenként és naponként, a
 -- legnagyobb beérkezett VAGY jelentett sorszámig (+77), két csoportban:
---   'A tableten vár' – a képviselő legutóbbi jelentésében szerepel
+--   'A tableten vár' – egy tablet legutóbbi jelentésében szerepel
 --   'Ismeretlen'     – most senki nem jelenti: törölt rendelés vagy elveszett
 --                      tablet; ha korábban jelentették, last_reported_at mutatja, mikor
 CREATE VIEW report_order_no_gaps AS
@@ -470,11 +544,10 @@ WITH RECURSIVE
 SELECT m.tablet_no, m.order_day,
        m.order_no                                                    AS missing_order_no,
        CASE WHEN r.pending = 1 THEN 'A tableten vár' ELSE 'Ismeretlen' END AS gap_group,
-       u.display_name                                                AS reported_by,
+       r.reported_by,
        r.last_reported_at
 FROM missing m
 LEFT JOIN reported_order_nos r ON r.order_no = m.order_no
-LEFT JOIN users u              ON u.id = r.user_id
 ORDER BY m.order_day DESC, m.tablet_no, m.n;
 
 -- Rendelésösszegek a tételsorokból (ellenőrzéshez: egyezik-e az orders-ben tárolttal)
