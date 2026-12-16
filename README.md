@@ -11,6 +11,7 @@ konténerben fut, és XML-fájlokkal cserél adatot a Pegazus ERP-vel (DOS-os Fo
 | `db/schema.sql` | szerveroldali adatbázis, SQLite (2.3) |
 | `tablet/tablet-db.js` | a tablet helyi adatbázisa (IndexedDB, Dexie 4) és az árszámítás (1.5) |
 | `xml/` | Pegazus-adatcsere: XSD (1.5), minták (`xml-mintak.md`, `minta/*.XML` CP852, CRLF), `check.py` |
+| `pegazus/` | Pegazus oldali FoxPro 2.6 (DOS) programok, CP852, CRLF; `eszkoz/TTKIVON.PRG`: táblaszerkezet- és mintakivonat a fejlesztéshez |
 | `teszt/` | a séma és a tablet-db.js tesztjei |
 | `docs/dontesnaplo.md` | döntésnapló, átvezetésre váró pontok, nyitott kérdések |
 | `prototipus/index.html` | kattintható prototípus (v1.3) mintaadatokkal; egyetlen fájl, böngészőben megnyitható |
