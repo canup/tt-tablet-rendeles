@@ -1,4 +1,4 @@
-# schema.sql 2.2 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
+# schema.sql 2.3 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
 # korlátok (CHECK), riportnézetek. Futtatás: python3 test_schema.py schema.sql
 import sqlite3, sys
 
@@ -111,6 +111,33 @@ rejected('csomagsor listaárral', ins, (oid,9,'package',None,'CS-01','x',1,27485
 rejected('csomagsor indoklással', ins, (oid,9,'package',None,'CS-01','x',1,274852,3172,None,None,None,'ok'))
 rejected('0 mennyiség', ins, (oid,9,'product','14007',None,'x',0,43228,549,43228,34582,2700,None))
 rejected('nem létező cikk (FK)', ins, (oid,9,'product','99999',None,'x',1,43228,549,43228,34582,2700,None))
+
+# --- karton (+84) -------------------------------------------------------------------
+db.execute("UPDATE products SET units_per_carton = 12 WHERE id = '11002'")      # CK000001 1.5
+db.execute("UPDATE products SET units_per_carton = 15 WHERE id = '10001'")
+check('kartonméret a cikktörzsben', db.execute("SELECT units_per_carton FROM products WHERE id='11002'").fetchone() == (12,))
+check('kartonméret nélküli cikk: NULL', db.execute("SELECT units_per_carton FROM products WHERE id='14007'").fetchone() == (None,))
+rejected('kartonméret 1', "UPDATE products SET units_per_carton = 1 WHERE id = '14007'")
+rejected('kartonméret 0', "UPDATE products SET units_per_carton = 0 WHERE id = '14007'")
+check('régi sor alapértelmezése: egységre, kartonméret nélkül',
+      db.execute("SELECT order_unit, units_per_carton, cartons FROM order_lines WHERE order_id LIKE '9a1d%'").fetchone() == ('unit', None, None))
+insc = '''INSERT INTO order_lines (order_id,no,kind,product_id,package_id,name,quantity,net_unit_f,gross_unit,
+          list_net_unit_f,purchase_net_f,vat_bp,price_reason,order_unit,units_per_carton) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'''
+db.execute(insc, ('9a1d7e52-4c3b-4f0e-8d16-2b7c5e9f0a31',2,'product','11002',None,'Tartós tej 2,8% 1 l',24,f('360.95'),379,f('360.95'),f('288.76'),500,None,'carton',12))
+check('kartonos sor: 2 karton (24 db), sorösszeg az egységárból',
+      db.execute("SELECT cartons, quantity, line_gross, line_net_f FROM order_lines WHERE order_id LIKE '9a1d%' AND no=2").fetchone() == (2, 24, 24*379, 24*f('360.95')))
+check('order_totals a kartonos sorral is a cikk egységében számol',
+      db.execute("SELECT total_gross FROM order_totals WHERE order_id LIKE '9a1d%'").fetchone() == (2*9096,))
+db.execute("DELETE FROM order_lines WHERE order_id LIKE '9a1d%' AND no=2")
+cl = lambda q, upc, unit='carton', kind='product': (oid,9,kind,'11002' if kind=='product' else None,None if kind=='product' else 'CS-01','x',q,
+        f('360.95') if kind=='product' else 274852, 379 if kind=='product' else 3172,
+        f('360.95') if kind=='product' else None, f('288.76') if kind=='product' else None, 500 if kind=='product' else None, None, unit, upc)
+rejected('kartonos sor nem egész kartonnal (25 db, 12-es karton)', insc, cl(25, 12))
+rejected('kartonos sor kartonméret nélkül', insc, cl(24, None))
+rejected('kartonos sor 1-es kartonmérettel', insc, cl(24, 1))
+rejected('egységre rendelt sor kartonmérettel', insc, cl(24, 12, 'unit'))
+rejected('kartonos csomagsor', insc, cl(24, 12, 'carton', 'package'))
+rejected('ismeretlen egység', insc, cl(24, None, 'pack'))
 
 # --- rendelésszám ------------------------------------------------------------------
 base = ('V-20001','2026-12-20',0,0,'2026-12-15T10:00:00Z')

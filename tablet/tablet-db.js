@@ -1,6 +1,15 @@
 // =====================================================================
 //  Tabletes rendelésfelvétel – helyi adatbázis (IndexedDB, Dexie.js 4)
-//  Verzió: 1.4  (2026-12-16)  –  a szerveroldali schema.sql 2.2 párja
+//  Verzió: 1.5  (2026-12-16)  –  a szerveroldali schema.sql 2.3 párja
+//   1.5: +84: rendelés kartonra. Product.unitsPerCarton (CK, a cikk
+//        egységében, ≥ 2, vagy null). A cikksor egysége orderUnit
+//        ('unit' / 'carton'); a quantity MINDIG a cikk egységében áll
+//        (2 karton à 24 = 48), így az ár, a sorösszeg, a készlet- és
+//        mennyiség-figyelmeztetés változatlan. Egy cikk egy sor; karton csak
+//        osztható mennyiségnél. Kijelzés: „2 # (48 db)”, készlet „5 # + 10 cs”.
+//        CK-import után a piszkozatok kartonos sorai igazodnak az új
+//        kartonmérethez (replaceDataset). Dexie-verzióváltás nem kell: a
+//        régi sorok orderUnit nélkül egységre rendelt sornak számítanak.
 //   1.4: +80/+81: a tablet a képviselő. Belépés csak helyi PIN-nel, amit a
 //        rendszergazda állít be a Beállításokban; a tablet csak a lenyomatát
 //        tárolja, a szerver nem látja. Nincs felhasználónév, név, token és
@@ -91,6 +100,7 @@ db.version(4).stores({
  * @property {number} priceNetF
  * @property {number} purchaseNetF       alsó árkorlát – nem jelenik meg a felületen
  * @property {number} vatBp
+ * @property {number|null} [unitsPerCarton]  1.5: kartonméret a cikk egységében (≥ 2), null = nincs karton
  *
  * @typedef {Object} PackageItem
  * @property {number} itemNo
@@ -110,7 +120,9 @@ db.version(4).stores({
  * @property {number} no                 közös sorszám (cikk és csomag), mint az RN fájlban
  * @property {string} productId
  * @property {string} productName
- * @property {number} quantity           egész, > 0
+ * @property {number} quantity           egész, > 0, MINDIG a cikk egységében (kartonnál is)
+ * @property {'unit'|'carton'} [orderUnit]   1.5: hiánya = 'unit'
+ * @property {number|null} [unitsPerCarton]  1.5: csak kartonos sornál, a kartonméret pillanatképe
  * @property {number} listNetF
  * @property {number} unitNetF           = listNetF, vagy a bruttó bevitelből számított nettó
  * @property {number} purchaseNetF       rögzítéskori pillanatkép
@@ -169,7 +181,7 @@ db.version(4).stores({
  * @property {number} deliveryMinDays
  * @property {number} myOrdersDays
  * @property {number} closedWarnDays     lezárt, el nem küldött rendelés figyelmeztetése
- * @property {number} qtyWarn            e fölötti mennyiségnél megerősítés
+ * @property {number} qtyWarn            e fölötti mennyiségnél megerősítés (a cikk egységében, kartonnál is)
  */
 
 export const META = {
@@ -275,6 +287,136 @@ export function minAllowedGross(line, rights) {
   let g = Math.max(0, grossPrice(minF, line.vatBp) - 1);
   while (netFromGross(g, line.vatBp) < minF) g++;
   return g;
+}
+
+// ---------------------------------------------------------------------
+//  Karton (+84)
+//  A quantity mindig a cikk egységében áll; a karton csak a rendelés módja
+//  és a kijelzés. Egy cikk egy sor. A szerver felé a sor orderUnit és
+//  unitsPerCarton mezője a schema.sql order_unit / units_per_carton oszlopa.
+// ---------------------------------------------------------------------
+
+/** A cikk kartonmérete (≥ 2), vagy null, ha nincs kartonja. */
+export function cartonSize(product) {
+  const n = product?.unitsPerCarton;
+  return Number.isInteger(n) && n >= 2 ? n : null;
+}
+
+/** Kartonos-e a sor. */
+export function isCartonLine(line) {
+  return line.type === 'product' && line.orderUnit === 'carton';
+}
+
+/** Kartonra váltható-e a mennyiség: van karton és egész számú karton. */
+export function canBeCartons(quantity, size) {
+  return !!size && quantity > 0 && quantity % size === 0;
+}
+
+/**
+ * Új cikksor a cikktörzsből. how = 'unit' (1 egység) vagy 'carton' (1 karton).
+ * @returns {ProductLine}
+ */
+export function newProductLine(product, no, how = 'unit') {
+  const size = cartonSize(product);
+  if (how === 'carton' && !size) throw new Error('A cikknek nincs kartonja.');
+  const carton = how === 'carton';
+  return {
+    type: 'product', no, productId: product.id, productName: product.name,
+    quantity: carton ? size : 1,
+    orderUnit: carton ? 'carton' : 'unit', unitsPerCarton: carton ? size : null,
+    listNetF: product.priceNetF, unitNetF: product.priceNetF,
+    purchaseNetF: product.purchaseNetF, vatBp: product.vatBp, priceReason: null
+  };
+}
+
+/**
+ * Hozzáadás meglévő sorhoz (a cikklista „+” és „+ karton” gombja; egy cikk egy sor).
+ * 'unit': +1 egység (kartonos sornál +1 karton, hogy egész maradjon);
+ * 'carton': +1 karton = +kartonméret egység. Az egység nem vált magától.
+ */
+export function addToLine(line, how, product) {
+  const size = isCartonLine(line) ? line.unitsPerCarton : cartonSize(product);
+  if (how === 'carton' && !size) throw new Error('A cikknek nincs kartonja.');
+  const step = isCartonLine(line) || how === 'carton' ? size : 1;
+  return { ...line, quantity: line.quantity + step };
+}
+
+/** A sor mennyisége a sor saját egységében (kartonos sornál kartonszám). */
+export function lineCount(line) {
+  return isCartonLine(line) ? line.quantity / line.unitsPerCarton : line.quantity;
+}
+
+/**
+ * Léptetés (−/+) a sor egységében: kartonos sornál ± 1 karton. 0 alá nem megy;
+ * 0-nál a hívó törli a sort.
+ */
+export function stepLine(line, delta) {
+  const step = isCartonLine(line) ? line.unitsPerCarton : 1;
+  return { ...line, quantity: Math.max(0, line.quantity + delta * step) };
+}
+
+/** Beírt mennyiség a sor egységében (kartonos sornál kartonszám). */
+export function setLineCount(line, count) {
+  const n = Math.max(0, Math.floor(count));
+  return { ...line, quantity: isCartonLine(line) ? n * line.unitsPerCarton : n };
+}
+
+/**
+ * Egységváltás a kosársorban (db | karton kapcsoló). Egység → karton csak
+ * osztható mennyiségnél; karton → egység mindig (a mennyiség marad).
+ * @returns {{line: ProductLine, error: string|null}}
+ */
+export function setLineUnit(line, unit, product) {
+  if (line.type !== 'product') return { line, error: 'Csomag nem rendelhető kartonra.' };
+  if (unit === 'unit') return { line: { ...line, orderUnit: 'unit', unitsPerCarton: null }, error: null };
+  if (isCartonLine(line)) return { line, error: null };
+  const size = cartonSize(product);
+  if (!size) return { line, error: 'Ennek a cikknek nincs kartonja.' };
+  if (!canBeCartons(line.quantity, size))
+    return { line, error: `Kartonra csak ${size} többszöröse rendelhető.` };
+  return { line: { ...line, orderUnit: 'carton', unitsPerCarton: size }, error: null };
+}
+
+const huInt = n => new Intl.NumberFormat('hu-HU').format(n);
+
+/**
+ * Sor mennyisége kijelzésre: „2 # (48 db)” vagy „7 db”.
+ * cartonLabel: a karton jele ('#' a listákban; a gombokon a felület írja ki a „karton” szót).
+ */
+export function formatLineQty(line, unit, cartonLabel = '#') {
+  if (isCartonLine(line))
+    return `${huInt(line.quantity / line.unitsPerCarton)} ${cartonLabel} (${huInt(line.quantity)} ${unit})`;
+  return `${huInt(line.quantity)} ${unit}`;
+}
+
+/**
+ * Készlet két egységben: „5 # + 10 cs”, „5 #”, „10 cs”. Karton nélkül, illetve
+ * 0 vagy negatív készletnél csak a cikk egységében.
+ */
+export function formatStock(quantity, unit, size, cartonLabel = '#') {
+  if (!size || quantity < size) return `${huInt(quantity)} ${unit}`;
+  const c = Math.floor(quantity / size), rest = quantity % size;
+  return rest ? `${huInt(c)} ${cartonLabel} + ${huInt(rest)} ${unit}` : `${huInt(c)} ${cartonLabel}`;
+}
+
+/**
+ * Piszkozat kartonos sorainak igazítása a (frissített) cikktörzshöz: ha a
+ * mennyiség az új kartonmérettel is egész karton, karton marad (új mérettel),
+ * különben egységre vált; a mennyiség nem változik. Lezárt rendelést nem érint.
+ * @returns {{order: Order, changedLineNos: number[]}}
+ */
+export function reconcileCartons(order, productsById) {
+  const changedLineNos = [];
+  const lines = order.lines.map(l => {
+    if (!isCartonLine(l)) return l;
+    const size = cartonSize(productsById[l.productId]);
+    if (size === l.unitsPerCarton) return l;
+    changedLineNos.push(l.no);
+    return canBeCartons(l.quantity, size)
+      ? { ...l, unitsPerCarton: size }
+      : { ...l, orderUnit: 'unit', unitsPerCarton: null };
+  });
+  return { order: changedLineNos.length ? { ...order, lines } : order, changedLineNos };
 }
 
 // ---------------------------------------------------------------------
@@ -475,13 +617,26 @@ export function isOverdue(order, settings, now = new Date()) {
 // ---------------------------------------------------------------------
 //  Törzsadat-csere egy tranzakcióban
 // ---------------------------------------------------------------------
+// 1.5: a cikktörzs cseréje után a piszkozatok kartonos sorai igazodnak
+// (reconcileCartons). Visszaadja az érintett sorokat, hogy a felület jelezhesse.
 export async function replaceDataset(storeName, rows, newVersion) {
-  await db.transaction('rw', db[storeName], db.meta, async () => {
+  const cartonChanges = [];
+  await db.transaction('rw', db[storeName], db.meta, db.drafts, async () => {
     await db[storeName].clear();
     await db[storeName].bulkAdd(rows);
     const v = (await db.meta.get(META.VERSIONS))?.value ?? {};
     await db.meta.put({ key: META.VERSIONS, value: { ...v, [storeName]: newVersion } });
+    if (storeName !== 'products') return;
+    const byId = Object.fromEntries(rows.map(r => [r.id, r]));
+    for (const d of await db.drafts.toArray()) {
+      const { order, changedLineNos } = reconcileCartons(d, byId);
+      if (changedLineNos.length) {
+        await db.drafts.put(order);
+        cartonChanges.push({ orderId: d.id, lineNos: changedLineNos });
+      }
+    }
   });
+  return { cartonChanges };
 }
 
 export async function requestPersistence() {

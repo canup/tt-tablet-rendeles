@@ -1,9 +1,9 @@
 ## CK000001.XML
 ```xml
 <?xml version="1.0" encoding="IBM852"?>
-<Products schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="3">
-<Product id="10001" name="Napraforgó-étolaj 1 l" unit="db" category="Alapélelmiszer" netPrice="707.87" purchaseNetPrice="566.30" vatRate="27.00"/>
-<Product id="11002" name="Tartós tej 2,8% 1 l" unit="db" category="Tejtermék, tojás" netPrice="360.95" purchaseNetPrice="288.76" vatRate="5.00"/>
+<Products schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="3">
+<Product id="10001" name="Napraforgó-étolaj 1 l" unit="db" category="Alapélelmiszer" netPrice="707.87" purchaseNetPrice="566.30" vatRate="27.00" unitsPerCarton="15"/>
+<Product id="11002" name="Tartós tej 2,8% 1 l" unit="db" category="Tejtermék, tojás" netPrice="360.95" purchaseNetPrice="288.76" vatRate="5.00" unitsPerCarton="12"/>
 <Product id="14007" name="Fekete tea, 20 filter" unit="db" category="Kávé, tea" netPrice="432.28" purchaseNetPrice="345.82" vatRate="27.00"/>
 </Products>
 ```
@@ -11,7 +11,7 @@
 ## CS000001.XML
 ```xml
 <?xml version="1.0" encoding="IBM852"?>
-<Packages schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="1">
+<Packages schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="1">
 <Package id="CS-01" name="Reggeliző csomag">
 <Item productId="11002" quantity="2" netUnitPrice="332.07"/>
 <Item productId="11010" quantity="1" netUnitPrice="787.69"/>
@@ -23,7 +23,7 @@
 ## FH000001.XML
 ```xml
 <?xml version="1.0" encoding="IBM852"?>
-<Users schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="4">
+<Users schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="4">
 <User tabletNo="01" priceRight="limited" maxDiscountPct="10.00" active="1"/>
 <User tabletNo="02" priceRight="free" active="1"/>
 <User tabletNo="03" priceRight="none" active="1"/>
@@ -34,7 +34,7 @@
 ## KS000001.XML
 ```xml
 <?xml version="1.0" encoding="IBM852"?>
-<Stock schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T13:30:00+01:00" recordCount="3">
+<Stock schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T13:30:00+01:00" recordCount="3">
 <Item productId="10001" quantity="124"/>
 <Item productId="11002" quantity="520"/>
 <Item productId="14007" quantity="0"/>
@@ -44,7 +44,7 @@
 ## RN000001.XML
 ```xml
 <?xml version="1.0" encoding="IBM852"?>
-<Orders schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T14:30:00+01:00" recordCount="2">
+<Orders schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T14:30:00+01:00" recordCount="2">
 <Order id="3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22" orderNo="01-20261207-001" customerId="V-20001" recordedAt="2026-12-07T10:42:00+01:00" receivedAt="2026-12-07T14:05:00+01:00" requestedDelivery="2026-12-09" totalNet="6687.08" totalGross="8174" note="Hátsó bejárathoz szállítani." flags="price_override over_stock">
 <WriterNote no="1" text="A raklapos árut külön kocsival kérik."/>
 <WriterNote no="2" text="Szállítás előtt hívja a boltvezetőt."/>
@@ -61,7 +61,7 @@
 ## VV000001.XML
 ```xml
 <?xml version="1.0" encoding="IBM852"?>
-<Customers schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="2">
+<Customers schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="2">
 <Customer id="V-20001" name="Minta Kereskedelmi Kft." address="4025 Debrecen, Piac utca 10."/>
 <Customer id="V-20002" name="Példa &amp; Társa Élelmiszer Bt." address="4026 Debrecen, Bem tér 3."/>
 </Customers>

@@ -1,6 +1,13 @@
 -- =====================================================================
 --  Tabletes rendelésfelvétel – szerveroldali adatbázis (SQLite)
---  Verzió: 2.2  (2026-12-16)
+--  Verzió: 2.3  (2026-12-16)
+--   2.3: +84: rendelés kartonra. products.units_per_carton (CK
+--        Product@unitsPerCarton, a cikk egységében, ≥ 2; NULL = nincs
+--        karton). order_lines.order_unit ('unit' / 'carton') és
+--        units_per_carton (pillanatkép, csak kartonos sornál). A quantity
+--        mindig a cikk egységében áll (2 karton à 24 = 48), ahogy az RN-be
+--        megy; ár, sorösszeg, over_stock ebből számol. A karton csak
+--        kijelzés (cartons), kartonár nincs.
 --   2.2: +80/+81: a tablet a képviselő. A users tábla helyett tablets,
 --        kulcsa a tabletszám (01–99); nincs felhasználónév, név, PIN és
 --        token_version (belépés csak a tableten beállított helyi PIN-nel).
@@ -73,6 +80,8 @@ CREATE TABLE products (
     price_net_f         INTEGER NOT NULL CHECK (price_net_f >= 0),
     purchase_net_f      INTEGER NOT NULL CHECK (purchase_net_f >= 0),     -- alsó árkorlát
     vat_bp              INTEGER NOT NULL CHECK (vat_bp BETWEEN 0 AND 10000),
+    units_per_carton    INTEGER CHECK (units_per_carton IS NULL
+                                   OR units_per_carton BETWEEN 2 AND 99999),  -- 2.3: kartonméret, NULL = nincs
     price_gross         INTEGER GENERATED ALWAYS AS
                           ((price_net_f * (10000 + vat_bp) + 500000) / 1000000) STORED,
     active              INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
@@ -263,6 +272,11 @@ CREATE INDEX orders_number_idx   ON orders (tablet_no, order_day, order_seq);
 --   kind = 'product': egyedi cikk; ár felülírható a szabályok szerint
 --   kind = 'package': csomag; net_unit_f = Σ csomagtétel-egységár × db,
 --                     gross_unit = Σ kerekített bruttó × db; ár fix
+--   order_unit (2.3, +84): 'unit' = a cikk egységében rendelték,
+--                     'carton' = kartonra (csak cikk). A quantity mindkét
+--                     esetben a cikk egységében áll (az RN-be így megy);
+--                     kartonnál units_per_carton a rögzítéskori kartonméret
+--                     és a quantity annak egész számú többszöröse.
 CREATE TABLE order_lines (
     order_id            TEXT    NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
     no                  INTEGER NOT NULL CHECK (no >= 1),
@@ -278,6 +292,11 @@ CREATE TABLE order_lines (
     vat_bp              INTEGER,                             -- csak cikk (a csomag vegyes áfás lehet)
     price_reason        TEXT,                                -- csak cikk, felülírt árnál kötelező
     server_net_unit_f   INTEGER,                             -- beérkezéskori Pegazus-ár (price_changed)
+    order_unit          TEXT    NOT NULL DEFAULT 'unit'
+                          CHECK (order_unit IN ('unit', 'carton')),
+    units_per_carton    INTEGER,                             -- csak kartonos sor: kartonméret (pillanatkép)
+    cartons             INTEGER GENERATED ALWAYS AS
+                          (CASE WHEN order_unit = 'carton' THEN quantity / units_per_carton END) VIRTUAL,
     line_net_f          INTEGER GENERATED ALWAYS AS (net_unit_f * quantity) STORED,
     line_gross          INTEGER GENERATED ALWAYS AS (gross_unit * quantity) STORED,
     price_overridden    INTEGER GENERATED ALWAYS AS
@@ -296,7 +315,13 @@ CREATE TABLE order_lines (
     -- felülírt ár: indoklás kötelező
     CHECK (kind <> 'product' OR net_unit_f = list_net_unit_f OR coalesce(trim(price_reason), '') <> ''),
     -- felülírt ár: nem mehet a beszerzési ár alá
-    CHECK (kind <> 'product' OR net_unit_f = list_net_unit_f OR net_unit_f >= purchase_net_f)
+    CHECK (kind <> 'product' OR net_unit_f = list_net_unit_f OR net_unit_f >= purchase_net_f),
+    -- karton (+84): csak cikksor, kartonméret ≥ 2, a mennyiség egész karton;
+    -- egységre rendelt sornál nincs kartonméret
+    CHECK (order_unit <> 'carton' OR (
+             kind = 'product' AND units_per_carton IS NOT NULL AND units_per_carton BETWEEN 2 AND 99999
+         AND quantity % units_per_carton = 0)),
+    CHECK (order_unit <> 'unit' OR units_per_carton IS NULL)
 ) STRICT;
 CREATE INDEX order_lines_product_idx ON order_lines (product_id);
 

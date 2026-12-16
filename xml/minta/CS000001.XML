@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="IBM852"?>
-<Packages schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="1">
+<Packages schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="1">
 <Package id="CS-01" name="Reggeliz‹ csomag">
 <Item productId="11002" quantity="2" netUnitPrice="332.07"/>
 <Item productId="11010" quantity="1" netUnitPrice="787.69"/>

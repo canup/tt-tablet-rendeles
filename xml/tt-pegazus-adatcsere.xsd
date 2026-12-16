@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Tisza-Trade tabletes rendelésfelvétel – Pegazus adatcsere
-  XML-séma, 1.4-es javaslat (2026-12-16: a tablet a képviselő, nincs felhasználónév)
+  XML-séma, 1.5-ös javaslat (2026-12-16: rendelés kartonra)
 
+  1.5 változások (+84): a CK fájlban új, elhagyható Product@unitsPerCarton: a cikk
+  gyűjtőcsomagolásának (kartonjának) mérete a cikk saját egységében (unit: db, cs,
+  kg, üv …), legalább 2; hiánya = a cikknek nincs kartonja. A tableten a kartonos
+  cikk egységre és kartonra is rendelhető; az RN fájlba változatlanul a cikk
+  egységében megy a mennyiség (2 karton à 24 = quantity="48"), kartonra utaló adat
+  az RN-ben nincs. Kartonár nincs, az ár egységre szól. schemaVersion="1.5".
   1.4 változások (+80, +81): az FH fájlban a felhasználót a tabletszám azonosítja
   (User@tabletNo, 01–99); a username, a name és a pin megszűnik – belépés csak a
   tableten beállított helyi PIN-nel, a nevet a Pegazus társítja a tablethez. Az RN
@@ -48,7 +54,7 @@
     \TTXML\HIBA\    a feldolgozó fél ide mozgatja a hibás fájlt
     \TTXML\         a rendszer itt frissíti a státuszriportot (STATUSZ.TXT)
 -->
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1.4">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1.5">
 
   <!-- ===== Közös típusok ===== -->
   <xs:simpleType name="Id">
@@ -81,6 +87,10 @@
   <xs:simpleType name="OrderNo">
     <xs:restriction base="xs:string"><xs:pattern value="(0[1-9]|[1-9][0-9])-[0-9]{8}-[0-9]{3}"/></xs:restriction>
   </xs:simpleType>
+  <!-- Kartonméret (1.5): a gyűjtőcsomagolásban lévő mennyiség a cikk egységében, egész, legalább 2. -->
+  <xs:simpleType name="CartonSize">
+    <xs:restriction base="xs:integer"><xs:minInclusive value="2"/><xs:maxInclusive value="99999"/></xs:restriction>
+  </xs:simpleType>
   <!-- Tabletszám (1.4): pontosan két számjegy, 01–99 (00 nem lehet). -->
   <xs:simpleType name="TabletNo">
     <xs:restriction base="xs:string"><xs:pattern value="0[1-9]|[1-9][0-9]"/></xs:restriction>
@@ -88,7 +98,7 @@
 
   <!-- Minden gyökérelem fejléc-attribútumai -->
   <xs:attributeGroup name="Header">
-    <xs:attribute name="schemaVersion" type="xs:string" use="required" fixed="1.4"/>
+    <xs:attribute name="schemaVersion" type="xs:string" use="required" fixed="1.5"/>
     <xs:attribute name="site" type="Site" use="required"/>
     <xs:attribute name="generatedAt" type="xs:dateTime" use="required"/>
     <xs:attribute name="recordCount" type="xs:nonNegativeInteger" use="required"/>
@@ -96,7 +106,9 @@
 
   <!-- ===== Pegazus → rendszer ===== -->
 
-  <!-- CKnnnnnn.XML – cikktörzs, teljes lista. Egy sor: <Product .../> -->
+  <!-- CKnnnnnn.XML – cikktörzs, teljes lista. Egy sor: <Product .../>
+       unitsPerCarton (1.5)  kartonméret a cikk egységében (pl. 24 db, 12 üv, 10 kg), legalább 2;
+                             ha a cikknek nincs kartonja, az attribútum hiányzik -->
   <xs:element name="Products">
     <xs:complexType>
       <xs:sequence>
@@ -109,6 +121,7 @@
             <xs:attribute name="netPrice" type="Money" use="required"/>
             <xs:attribute name="purchaseNetPrice" type="Money" use="required"/>
             <xs:attribute name="vatRate" type="VatRate" use="required"/>
+            <xs:attribute name="unitsPerCarton" type="CartonSize" use="optional"/>
           </xs:complexType>
         </xs:element>
       </xs:sequence>
@@ -246,6 +259,8 @@
        Az Order note attribútuma a vevőhöz tartozó (egysoros) megjegyzés; flags a jelzések
        (ha nincs jelzés, hiányzik).
        Az ár mindig a tableten rögzített ár, akkor is, ha a Pegazusban közben változott.
+       Kartonra rendelt cikk (1.5): a quantity a cikk egységében áll (2 karton à 24 = 48),
+       az ár egységre szól; a kartonra rendelés ténye nem kerül az RN-be.
        A csomag csomagként megy át; tételekre a Pegazus bontja. Visszaigazolás nincs.
        Újraküldés (1.3): ha a képviselő a tabletről újraküld egy rendelést, az változatlanul,
        ugyanazzal az id-vel és orderNo-val egy későbbi RN fájlban is megjelenik. A Pegazus a már
