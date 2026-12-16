@@ -13,7 +13,7 @@ konténerben fut, és XML-fájlokkal cserél adatot a Pegazus ERP-vel (DOS-os Fo
 | `xml/` | Pegazus-adatcsere: XSD (1.5), minták (`xml-mintak.md`, `minta/*.XML` CP852, CRLF), `check.py` |
 | `teszt/` | a séma és a tablet-db.js tesztjei |
 | `docs/dontesnaplo.md` | döntésnapló, átvezetésre váró pontok, nyitott kérdések |
-| `prototipus/index.html` | kattintható prototípus (v1.2) mintaadatokkal; egyetlen fájl, böngészőben megnyitható |
+| `prototipus/index.html` | kattintható prototípus (v1.3) mintaadatokkal; egyetlen fájl, böngészőben megnyitható |
 
 A működési specifikáció és a felhasználói áttekintő Claude-dokumentumként él, nem ebben a repóban. A prototípus élő változata Claude-artifact; a `prototipus/index.html` annak másolata.
 
