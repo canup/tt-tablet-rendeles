@@ -43,10 +43,12 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | Pegazus fejlesztője | egyeztetés: kartonméret a CK fájlban (XSD 1.5, az 1.4-gyel együtt; visszafelé kompatibilis, csak egy új opcionális attribútum) | vár |
 | `schema.sql` 2.3 | `products.units_per_carton`; tételsor: `order_unit`, `units_per_carton` (pillanatkép), `cartons` (generált) | kész (2026-12-16) |
 | `tablet-db.js` 1.5 | tételsor egysége, átváltás, oszthatóság, kijelzés, CK-import utáni igazítás | kész (2026-12-16) |
-| Prototípus | cikklista „+ karton” és „24 db/#”, kosársor `db \| karton` kapcsoló, „2 # (48 db)”, készlet „5 # + 10 cs” | vár |
+| Prototípus | cikklista „+ karton” és „24 db/#”, kosársor `db \| karton` kapcsoló, „2 # (48 db)”, készlet „5 # + 10 cs” | kész (v1.3, 2026-12-16) |
 | Specifikáció, felhasználói áttekintő | 4., 5., 7. fejezet; rendelés lépései | vár |
 
 ## Megvalósítás (2026-12-16, +84, +85)
+
+- Prototípus v1.3 (`S.v` 7 → 8) – mintaadatban a cikkek kb. 45%-ának van kartonja (6–24, bármely egységnél; étolaj 15, tej 12, cukor 10, zsugoros ásványvíz 8, tea nincs); cikklista: „12 db/#”, készlet „23 # + 4 db”, „+ karton” gomb; kosársor: `db | karton` kapcsoló (db → karton csak osztható mennyiségnél, különben üzenet), „5 # = 60 db”, léptetés és beírás kartonban; a `qtyWarn` és a „készlet felett” a cikk egységében; listákban „5 # (60 db) × …”, lezáráskor „ebből 5 #”; szinkronkor és lezárt rendelés módosításakor a piszkozat kartonos sorai igazodnak; demó: a „Pegazus-import” az étolaj kartonméretét 15 ↔ 12 között váltja. Böngészőben végigjátszva (Playwright, 19 lépés, 1280 és 600 px), oldalhiba nélkül.
 
 - XSD 1.5 – `Product@unitsPerCarton` (`CartonSize`: 2–99999, opcionális, a `vatRate` után); `schemaVersion="1.5"` minden mintában; a CK-mintában az étolaj 15-ös, a tej 12-es kartonnal. Minden minta érvényes (xmllint + check.py), az 1-es kartonméretet az XSD elutasítja.
 - `schema.sql` 2.3 – `products.units_per_carton`; `order_lines.order_unit` (`unit` / `carton`), `units_per_carton` (csak kartonos sornál), `cartons` (generált); CHECK: karton csak cikksornál, egész kartonnal; a sorösszeg és az `order_totals` nem változik; tesztelve: 97 próba.
