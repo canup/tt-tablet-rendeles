@@ -52,6 +52,10 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | Prototípus | cikklista „+ karton” és „24 db/#”, kosársor `db \| karton` kapcsoló, „2 # (48 db)”, készlet „5 # + 10 cs” | kész (v1.3, 2026-12-16) |
 | Specifikáció, felhasználói áttekintő | specifikáció 4., 5., 7., 9., 10., 12. fejezet: CK kartonméret, XSD 1.5 minta, rendelés kartonra és kijelzése, kartonméret változása, árazás, `over_stock` és nagy mennyiség a cikk egységében, XSD elfogadva (+86), kartonár nyitott kérdésként; áttekintő: rendelés lépései, készlet, árak, iroda (kartonméret) | kész javaslatként, elfogadásra vár (specifikáció rev 123, áttekintő rev 30, 2026-12-16) |
 
+## Megvalósítás (2026-12-16, Pegazus 2. kör, +87, +89)
+
+- `pegazus/`: `TT2KS`, `TT2VV`, `TT2CS`, `TT2FH`, `TT2ALL`, közös cikkszűrő `TTCKFLT` (a `TT2CK` is ezt használja). TABLET.DBF új mezői: `ARJOG` C1 (N/L/F), `MAXKDV` N6,2, `AKTIV` N1 (a `DbfEll` veszi fel `MezoBe`-vel; új mezőnél 0 = letiltva). DEVIL: `Cron(8)` → `TT2ALL` óránként. Csomag: ha valamelyik cikke nem megy ki a CK-ban, az egész csomag kimarad (canup, 2026-12-16). Negatív készlet 0-ként megy. FoxPro alatt még nem futott.
+
 ## Megvalósítás (2026-12-16, Pegazus 1. kör, +87)
 
 - `pegazus/`: közös XML-író (`TTXOPEN`, `TTXSOR`, `TTXA`, `TTXN`, `TTXCLOSE`, `TTXMSG`) és `TT2CK` (CK cikktörzs); `modositott/G_INI.PRG` (`TTXMLDIR`), `modositott/MAKEDBF.PRG` (`TTSORSZ.DBF`). A sorszám rekordzárral, csak sikeres átnevezés után nő (nincs lyuk). A kimenet formáját Python-szimulációval ellenőriztük (xmllint + check.py); FoxPro alatt még nem futott.

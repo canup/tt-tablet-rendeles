@@ -3,7 +3,7 @@
 *------------------------------------------------------------------------------
 * DO TT2CK
 * Teljes lista: TIPUS=1, a n‚v nem "-"-vel kezd‹dik, van cikk¢d, az  r nem
-* negat¡v (az "Engedm‚ny" levon¢ t‚telek kimaradnak) (+87).
+* negat¡v (az "Engedm‚ny" levon¢ t‚telek kimaradnak) (+87); k”z”s szûr‹: TtCkFlt().
 * unitsPerCarton = KARTON, ha 2 ‚s 99999 k”z‚ es‹ eg‚sz; kl”nben hi nyzik.
 * Kimenet: TTXMLDIR\PEGTT\CKnnnnnn.XML (.TMP-b‹l  tnevezve).
 *------------------------------------------------------------------------------
@@ -26,7 +26,7 @@ endif
 close data
 use cikktrzs alias ck order CKKOD noup
 copy to (m.cTmp) fields CKKOD,NEV,MEGYSB,FOCSOP,ELADAR,BESZAR,AFA,KARTON;
-	for TIPUS=1 and left(NEV,1)#"-" and !empty(CKKOD) and ELADAR>=0
+	for TtCkFlt()
 use (m.cTmp) alias ttck excl
 m.nDb=reccount()
 

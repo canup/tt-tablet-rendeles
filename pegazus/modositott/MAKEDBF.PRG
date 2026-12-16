@@ -478,7 +478,10 @@ if !file(m.file)
 			(NO     N(3,0),;
 			 NEV    C(30),;
 			 ID     C(20),;
-			 STATUS C(1))
+			 STATUS C(1),;
+			 ARJOG  C(1),;
+			 MAXKDV N(6,2),;
+			 AKTIV  N(1,0))
 	for cikl=1 to 99
 		appe blank
 	 	repl NO with m.cikl
