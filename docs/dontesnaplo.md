@@ -52,6 +52,10 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | Prototípus | cikklista „+ karton” és „24 db/#”, kosársor `db \| karton` kapcsoló, „2 # (48 db)”, készlet „5 # + 10 cs” | kész (v1.3, 2026-12-16) |
 | Specifikáció, felhasználói áttekintő | specifikáció 4., 5., 7., 9., 10., 12. fejezet: CK kartonméret, XSD 1.5 minta, rendelés kartonra és kijelzése, kartonméret változása, árazás, `over_stock` és nagy mennyiség a cikk egységében, XSD elfogadva (+86), kartonár nyitott kérdésként; áttekintő: rendelés lépései, készlet, árak, iroda (kartonméret) | kész javaslatként, elfogadásra vár (specifikáció rev 123, áttekintő rev 30, 2026-12-16) |
 
+## Megvalósítás (2026-12-16, Pegazus 1. kör, +87)
+
+- `pegazus/`: közös XML-író (`TTXOPEN`, `TTXSOR`, `TTXA`, `TTXN`, `TTXCLOSE`, `TTXMSG`) és `TT2CK` (CK cikktörzs); `modositott/G_INI.PRG` (`TTXMLDIR`), `modositott/MAKEDBF.PRG` (`TTSORSZ.DBF`). A sorszám rekordzárral, csak sikeres átnevezés után nő (nincs lyuk). A kimenet formáját Python-szimulációval ellenőriztük (xmllint + check.py); FoxPro alatt még nem futott.
+
 ## Megvalósítás (2026-12-16, +84, +85)
 
 - Prototípus v1.3 (`S.v` 7 → 8) – mintaadatban a cikkek kb. 45%-ának van kartonja (6–24, bármely egységnél; étolaj 15, tej 12, cukor 10, zsugoros ásványvíz 8, tea nincs); cikklista: „12 db/#”, készlet „23 # + 4 db”, „+ karton” gomb; kosársor: `db | karton` kapcsoló (db → karton csak osztható mennyiségnél, különben üzenet), „5 # = 60 db”, léptetés és beírás kartonban; a `qtyWarn` és a „készlet felett” a cikk egységében; listákban „5 # (60 db) × …”, lezáráskor „ebből 5 #”; szinkronkor és lezárt rendelés módosításakor a piszkozat kartonos sorai igazodnak; demó: a „Pegazus-import” az étolaj kartonméretét 15 ↔ 12 között váltja. Böngészőben végigjátszva (Playwright, 19 lépés, 1280 és 600 px), oldalhiba nélkül.
