@@ -37,5 +37,10 @@ for f in sys.argv[2:]:
     root = ET.fromstring(raw)
     n = len(root.findall(REC[root.tag]))
     if int(root.get('recordCount')) != n: errs.append(f'recordCount {root.get("recordCount")} != {n}')
+    if root.tag=='Packages':  # 1.6: tétel lehet negatív (engedménycikk), a csomag összege nem
+        from decimal import Decimal
+        for p in root.findall('Package'):
+            if sum(int(i.get('quantity'))*Decimal(i.get('netUnitPrice')) for i in p.findall('Item')) < 0:
+                errs.append(f'csomag {p.get("id")}: a tételek összege negatív')
     print(f, 'OK' if not errs else errs); bad += bool(errs)
 sys.exit(bad)

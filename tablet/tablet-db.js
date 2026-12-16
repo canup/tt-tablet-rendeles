@@ -1,6 +1,13 @@
 // =====================================================================
 //  Tabletes rendelésfelvétel – helyi adatbázis (IndexedDB, Dexie.js 4)
-//  Verzió: 1.5  (2026-12-16)  –  a szerveroldali schema.sql 2.3 párja
+//  Verzió: 1.6  (2026-12-16)  –  a szerveroldali schema.sql 2.4 párja
+//   1.6: +91: engedménycikk. A negatív listaárú cikk (CK Product@netPrice < 0)
+//        engedmény: önállóan nem rendelhető (newProductLine hibát ad), a
+//        cikklistában és a keresésben nem jelenik meg (listableProducts),
+//        csak csomag tételeként fordul elő. A csomagból rendelhető darabszám
+//        (packageAvailable) az engedménytételt nem veti össze a készlettel.
+//        A bruttó kerekítése előjelszimmetrikus: grossPrice(-x) = -grossPrice(x)
+//        (a 0,5 abszolút értékben felfelé, mint a szerveren és a FoxPro ROUND()).
 //   1.5: +84: rendelés kartonra. Product.unitsPerCarton (CK, a cikk
 //        egységében, ≥ 2, vagy null). A cikksor egysége orderUnit
 //        ('unit' / 'carton'); a quantity MINDIG a cikk egységében áll
@@ -203,9 +210,11 @@ export const META = {
 //  Árszámítás – ugyanaz a szabály, mint a szerveren (egész számokkal)
 // ---------------------------------------------------------------------
 
-/** Bruttó egységár (egész Ft) nettó fillérből, 0,5-től felfelé. */
+/** Bruttó egységár (egész Ft) nettó fillérből, 0,5-től felfelé; negatív árnál
+ *  (engedmény, 1.6) az abszolút értékre: grossPrice(-x, v) === -grossPrice(x, v). */
 export function grossPrice(netF, vatBp) {
-  return Math.floor((netF * (10000 + vatBp) + 500000) / 1000000);
+  const g = Math.floor((Math.abs(netF) * (10000 + vatBp) + 500000) / 1000000);
+  return netF < 0 ? -g : g;
 }
 
 /** Bruttó bevitelből nettó fillér. grossPrice(netFromGross(g, v), v) === g mindig. */
@@ -216,7 +225,18 @@ export function netFromGross(gross, vatBp) {
 
 /** Fillér -> '707.87' (XML, kijelzés nettóban – a felületen nem használt). */
 export function filler(netF) {
-  return `${Math.floor(netF / 100)}.${String(netF % 100).padStart(2, '0')}`;
+  const a = Math.abs(netF);
+  return `${netF < 0 ? '-' : ''}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
+}
+
+/** Engedménycikk (1.6, +91): negatív listaár. Csak csomag tétele lehet. */
+export function isDiscountProduct(product) {
+  return !!product && product.priceNetF < 0;
+}
+
+/** A cikklistában és a keresésben megjelenő cikkek: az engedménycikk nélkül (1.6). */
+export function listableProducts(products) {
+  return products.filter(p => !isDiscountProduct(p));
 }
 
 /** Csomag ára: nettó fillér és bruttó Ft, tételenként kerekített bruttóval. */
@@ -230,9 +250,12 @@ export function packagePrice(pkg, productsById) {
   return { netF, gross };
 }
 
-/** Csomagból rendelhető darabszám a komponensek készlete alapján (tájékoztató). */
-export function packageAvailable(pkg, stockById) {
-  return Math.min(...pkg.items.map(it =>
+/** Csomagból rendelhető darabszám a komponensek készlete alapján (tájékoztató).
+ *  1.6: az engedménytétel (negatív egységár vagy engedménycikk) nem számít. */
+export function packageAvailable(pkg, stockById, productsById = {}) {
+  const items = pkg.items.filter(it => it.unitNetF >= 0 && !isDiscountProduct(productsById[it.productId]));
+  if (!items.length) return 0;
+  return Math.min(...items.map(it =>
     Math.floor(Math.max(0, stockById[it.productId]?.quantity ?? 0) / it.quantity)));
 }
 
@@ -317,6 +340,7 @@ export function canBeCartons(quantity, size) {
  * @returns {ProductLine}
  */
 export function newProductLine(product, no, how = 'unit') {
+  if (isDiscountProduct(product)) throw new Error('Engedménycikk csak csomagban rendelhető.');
   const size = cartonSize(product);
   if (how === 'carton' && !size) throw new Error('A cikknek nincs kartonja.');
   const carton = how === 'carton';

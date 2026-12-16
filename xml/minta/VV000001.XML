@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="IBM852"?>
-<Customers schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="2">
+<Customers schemaVersion="1.6" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="2">
 <Customer id="V-20001" name="Minta Kereskedelmi Kft." address="4025 Debrecen, Piac utca 10."/>
 <Customer id="V-20002" name="P‚lda &amp; T rsa lelmiszer Bt." address="4026 Debrecen, Bem t‚r 3."/>
 </Customers>

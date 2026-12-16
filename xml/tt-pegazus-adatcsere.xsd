@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Tisza-Trade tabletes rendelésfelvétel – Pegazus adatcsere
-  XML-séma, 1.5-ös javaslat (2026-12-16: rendelés kartonra)
+  XML-séma, 1.6-os javaslat (2026-12-16: engedménycikk negatív árral)
+
+  1.6 változások (+91): a CK fájlban a Product@netPrice, a CS fájlban az Item@netUnitPrice
+  negatív is lehet (SignedMoney). A negatív listaárú cikk engedménycikk: önállóan nem
+  rendelhető, a tablet nem mutatja a cikklistában, csak csomag tételeként fordul elő
+  (pl. 6 db sör + 1 db "Engedmény" negatív egységárral). A beszerzési ár továbbra sem
+  negatív. A csomag tételeinek összege (mennyiség × egységár) nem lehet negatív. Az RN
+  fájl árai változatlanul nem negatívak: ProductLine engedménycikkre nem állhat, a
+  PackageLine a csomag (nem negatív) árával megy. schemaVersion="1.6".
 
   1.5 változások (+84): a CK fájlban új, elhagyható Product@unitsPerCarton: a cikk
   gyűjtőcsomagolásának (kartonjának) mérete a cikk saját egységében (unit: db, cs,
@@ -54,7 +62,7 @@
     \TTXML\HIBA\    a feldolgozó fél ide mozgatja a hibás fájlt
     \TTXML\         a rendszer itt frissíti a státuszriportot (STATUSZ.TXT)
 -->
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1.5">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1.6">
 
   <!-- ===== Közös típusok ===== -->
   <xs:simpleType name="Id">
@@ -65,6 +73,10 @@
   </xs:simpleType>
   <xs:simpleType name="Money">
     <xs:restriction base="xs:decimal"><xs:minInclusive value="0"/><xs:fractionDigits value="2"/><xs:totalDigits value="12"/></xs:restriction>
+  </xs:simpleType>
+  <!-- Előjeles pénzösszeg (1.6): engedménycikk listaára és csomagtétel egységára lehet negatív. -->
+  <xs:simpleType name="SignedMoney">
+    <xs:restriction base="xs:decimal"><xs:fractionDigits value="2"/><xs:totalDigits value="12"/></xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="VatRate">
     <xs:restriction base="xs:decimal"><xs:minInclusive value="0"/><xs:maxInclusive value="100"/><xs:fractionDigits value="2"/></xs:restriction>
@@ -98,7 +110,7 @@
 
   <!-- Minden gyökérelem fejléc-attribútumai -->
   <xs:attributeGroup name="Header">
-    <xs:attribute name="schemaVersion" type="xs:string" use="required" fixed="1.5"/>
+    <xs:attribute name="schemaVersion" type="xs:string" use="required" fixed="1.6"/>
     <xs:attribute name="site" type="Site" use="required"/>
     <xs:attribute name="generatedAt" type="xs:dateTime" use="required"/>
     <xs:attribute name="recordCount" type="xs:nonNegativeInteger" use="required"/>
@@ -108,7 +120,9 @@
 
   <!-- CKnnnnnn.XML – cikktörzs, teljes lista. Egy sor: <Product .../>
        unitsPerCarton (1.5)  kartonméret a cikk egységében (pl. 24 db, 12 üv, 10 kg), legalább 2;
-                             ha a cikknek nincs kartonja, az attribútum hiányzik -->
+                             ha a cikknek nincs kartonja, az attribútum hiányzik
+       netPrice (1.6)        negatív = engedménycikk: önállóan nem rendelhető, csak csomag tétele;
+                             purchaseNetPrice nem negatív (engedménycikknél jellemzően 0) -->
   <xs:element name="Products">
     <xs:complexType>
       <xs:sequence>
@@ -118,7 +132,7 @@
             <xs:attribute name="name" type="Text" use="required"/>
             <xs:attribute name="unit" type="Text" use="required"/>
             <xs:attribute name="category" type="Text" use="optional"/>
-            <xs:attribute name="netPrice" type="Money" use="required"/>
+            <xs:attribute name="netPrice" type="SignedMoney" use="required"/>
             <xs:attribute name="purchaseNetPrice" type="Money" use="required"/>
             <xs:attribute name="vatRate" type="VatRate" use="required"/>
             <xs:attribute name="unitsPerCarton" type="CartonSize" use="optional"/>
@@ -164,7 +178,9 @@
   </xs:element>
 
   <!-- CSnnnnnn.XML – csomagok, teljes lista.
-       Sorok: <Package ...>, alatta tételenként <Item .../>, végül </Package> -->
+       Sorok: <Package ...>, alatta tételenként <Item .../>, végül </Package>
+       netUnitPrice (1.6) negatív lehet (engedménycikk tétele); a csomag tételeinek összege
+       (quantity × netUnitPrice) nem negatív – ezt a check.py ellenőrzi, a séma nem tudja. -->
   <xs:element name="Packages">
     <xs:complexType>
       <xs:sequence>
@@ -175,7 +191,7 @@
                 <xs:complexType>
                   <xs:attribute name="productId" type="Id" use="required"/>
                   <xs:attribute name="quantity" type="Qty" use="required"/>
-                  <xs:attribute name="netUnitPrice" type="Money" use="required"/>
+                  <xs:attribute name="netUnitPrice" type="SignedMoney" use="required"/>
                 </xs:complexType>
               </xs:element>
             </xs:sequence>

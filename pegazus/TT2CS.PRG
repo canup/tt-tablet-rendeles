@@ -1,5 +1,5 @@
 *------------------------------------------------------------------------------
-*	TT tablet: CS - akci¢s csomagok XML (Pegazus -> rendszer), XSD 1.5
+*	TT tablet: CS - akci¢s csomagok XML (Pegazus -> rendszer), XSD 1.6
 *------------------------------------------------------------------------------
 * DO TT2CS
 * Csak a ma ‚rv‚nyes csomagok (ERV01 <= ma <= ERV02), +89.
@@ -7,7 +7,8 @@
 *	 r = CSOMBODY.NETTO, ha 0, akkor a lista r (CIKKTRZS.ELADAR);
 *	a "G" (ingyenes) t‚telek ‚s a CSOMKDV kedvezm‚nye ar nyosan sz‚tosztva.
 * Kimarad a csomag, ha nincs t‚tele, ha valamelyik cikke nem megy ki a CK-ban
-* (TtCkFlt), ha negat¡v a mennyis‚g, vagy ha a sz m¡t s negat¡v  rat adna.
+* (TtCkFlt), ha negat¡v a mennyis‚g, vagy ha a csomag ”sszege negat¡v lenne.
+* Negat¡v t‚tel r (engedm‚nycikk, pl. s”r + "Engedm‚ny") megengedett (+91).
 * Kimenet: TTXMLDIR\PEGTT\CSnnnnnn.XML
 *------------------------------------------------------------------------------
 private m.nTtxH,m.cTtxTmp,m.cTtxXml,m.nTtxSzam,m.lTtxHiba,m.cTtxHiba,m.cTtxCtrl
@@ -112,12 +113,11 @@ scan for ERV01<=date() and ERV02>=date() and !empty(NEV)
 			endif
 		endfor
 	endif
+	m.nSum=0
 	for m.nCikl=1 to m.nTet
-		if aTet(m.nCikl,3)<0
-			m.lJo=.f.
-		endif
+		m.nSum=m.nSum+aTet(m.nCikl,2)*aTet(m.nCikl,3)
 	endfor
-	if !m.lJo
+	if round(m.nSum,2)<0
 		m.nKimar=m.nKimar+1
 		loop
 	endif

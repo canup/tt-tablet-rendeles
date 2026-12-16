@@ -1,5 +1,5 @@
 *------------------------------------------------------------------------------
-*	TT tablet: CK - cikkt”rzs XML (Pegazus -> rendszer), XSD 1.5
+*	TT tablet: CK - cikkt”rzs XML (Pegazus -> rendszer), XSD 1.6
 *------------------------------------------------------------------------------
 * DO TT2CK
 * Teljes lista: TIPUS=1, a n‚v nem "-"-vel kezd‹dik, van cikk¢d, az  r nem
