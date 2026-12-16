@@ -1,5 +1,5 @@
 *------------------------------------------------------------------------------
-*	TT tablet: FH - tabletek XML (Pegazus -> rendszer), XSD 1.5
+*	TT tablet: FH - tabletek XML (Pegazus -> rendszer), XSD 1.6
 *------------------------------------------------------------------------------
 * DO TT2FH
 * A TABLET.DBF tabletjei (NO 1-99), amelyeknek van neve (+87).

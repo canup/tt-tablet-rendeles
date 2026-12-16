@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="IBM852"?>
-<Users schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="4">
+<Users schemaVersion="1.6" site="DEB" generatedAt="2026-12-07T06:00:00+01:00" recordCount="4">
 <User tabletNo="01" priceRight="limited" maxDiscountPct="10.00" active="1"/>
 <User tabletNo="02" priceRight="free" active="1"/>
 <User tabletNo="03" priceRight="none" active="1"/>

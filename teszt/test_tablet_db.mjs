@@ -138,4 +138,25 @@ ok('tabletszám-csere: a lezárt számok maradnak, az eszközazonosító is',
   ok('replaceDataset (készlet): nincs igazítás', res2.cartonChanges.length===0);
   await T.db.drafts.delete('k1');
 }
+// engedménycikk (+91, 1.6)
+{
+  const olaj={id:'10001',name:'Napraforgó-étolaj 1 l',unit:'db',priceNetF:70787,purchaseNetF:56630,vatBp:2700,unitsPerCarton:15};
+  const eng={id:'19001',name:'Engedmény olaj kartonhoz',unit:'db',priceNetF:-5000,purchaseNetF:0,vatBp:2700};
+  ok('bruttó -50.00 × 1,27 = -63,5 -> -64 (szimmetrikus)', T.grossPrice(-5000,2700)===-64 && T.grossPrice(5000,2700)===64);
+  let sym=true; for (const v of [0,500,2700]) for (let n=0; n<=20000; n++) if (T.grossPrice(-n,v)!==-T.grossPrice(n,v)) {sym=false;break;}
+  ok('grossPrice(-x) = -grossPrice(x)', sym);
+  ok('nem negatív árnál a képlet változatlan', T.grossPrice(70787,2700)===899 && T.grossPrice(10000,50)===101);
+  ok('filler negatív árral', T.filler(-5050)==='-50.50' && T.filler(-79)==='-0.79' && T.filler(70787)==='707.87');
+  ok('engedménycikk felismerése', T.isDiscountProduct(eng) && !T.isDiscountProduct(olaj) && !T.isDiscountProduct({priceNetF:0}));
+  ok('cikklista az engedménycikk nélkül', JSON.stringify(T.listableProducts([olaj,eng]).map(p=>p.id))==='["10001"]');
+  let threw=false; try{T.newProductLine(eng,1)}catch{threw=true}
+  ok('engedménycikk önállóan nem rendelhető', threw);
+  const cs2={items:[{productId:'10001',quantity:15,unitNetF:70787},{productId:'19001',quantity:15,unitNetF:-5000}]};
+  const pp=T.packagePrice(cs2,{'10001':olaj,'19001':eng});
+  ok('CS-02 ára: nettó 986805, bruttó 12525 (a szerverrel egyezik)', pp.netF===986805 && pp.gross===12525);
+  ok('csomag készletből: az engedménytétel nem számít (0 készlet mellett is 2 rendelhető)',
+     T.packageAvailable(cs2,{'10001':{quantity:30},'19001':{quantity:0}},{'10001':olaj,'19001':eng})===2
+     && T.packageAvailable(cs2,{'10001':{quantity:30}})===2);
+  ok('csomag készletből: rendes tétel 0 készlettel továbbra is 0', T.packageAvailable(cs2,{'10001':{quantity:14},'19001':{quantity:99}})===0);
+}
 console.log(bad?`${bad} hiba`:'mind rendben'); process.exit(bad);

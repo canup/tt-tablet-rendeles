@@ -1,5 +1,5 @@
 *------------------------------------------------------------------------------
-*	TT tablet: KS - k‚szlet XML (Pegazus -> rendszer), XSD 1.5
+*	TT tablet: KS - k‚szlet XML (Pegazus -> rendszer), XSD 1.6
 *------------------------------------------------------------------------------
 * DO TT2KS
 * Ugyanazok a cikkek, mint a CK-ban (TtCkFlt), quantity = int(max(0,KESZLET)).

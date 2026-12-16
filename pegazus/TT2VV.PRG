@@ -1,5 +1,5 @@
 *------------------------------------------------------------------------------
-*	TT tablet: VV - vev‹t”rzs XML (Pegazus -> rendszer), XSD 1.5
+*	TT tablet: VV - vev‹t”rzs XML (Pegazus -> rendszer), XSD 1.6
 *------------------------------------------------------------------------------
 * DO TT2VV
 * Minden vev‹, akinek van k¢dja, a neve nem "-"-vel kezd‹dik, ‚s egyel‹re

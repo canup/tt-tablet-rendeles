@@ -1,9 +1,10 @@
-# schema.sql 2.3 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
+# schema.sql 2.4 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
 # korlátok (CHECK), riportnézetek. Futtatás: python3 test_schema.py schema.sql
 import sqlite3, sys
 
-def f(s):            # '707.87' -> 70787 fillér (az XML-olvasó is így vált)
-    a, _, b = s.partition('.'); return int(a) * 100 + int((b + '00')[:2])
+def f(s):            # '707.87' -> 70787 fillér (az XML-olvasó is így vált); 2.4: '-50.00' -> -5000
+    neg = s.startswith('-'); a, _, b = s.lstrip('-').partition('.')
+    v = int(a) * 100 + int((b + '00')[:2]); return -v if neg else v
 
 def gross(net_f, vat_bp):
     return (net_f * (10000 + vat_bp) + 500000) // 1000000
@@ -295,5 +296,38 @@ check('tabletszám-csere után: régi számú rendelés más beküldővel',
       db.execute("SELECT tablet_no, submitted_by FROM orders WHERE order_no='03-20261216-004'").fetchone() == ('03', '02'))
 check('tabletszám-csere után: a 03-as nap legnagyobb sorszáma 4',
       db.execute("SELECT max_seq FROM tablet_day_max_seq WHERE tablet_no='03' AND order_day=?", (D,)).fetchone()[0] == 4)
+
+# --- engedménycikk (+91, 2.4) -----------------------------------------------------------
+def gross_s(net_f, vat_bp):   # előjelszimmetrikus: bruttó(-x) = -bruttó(x)
+    return gross(net_f, vat_bp) if net_f >= 0 else -gross(-net_f, vat_bp)
+db.execute("INSERT INTO products (id,name,unit,price_net_f,purchase_net_f,vat_bp) VALUES ('19001','Engedmény olaj kartonhoz','db',-5000,0,2700)")
+check('engedménycikk negatív árral felvehető; bruttó -50.00 × 1,27 = -63,5 -> -64',
+      db.execute("SELECT price_gross FROM products WHERE id='19001'").fetchone()[0] == -64)
+rejected('negatív beszerzési ár', "INSERT INTO products (id,name,price_net_f,purchase_net_f,vat_bp) VALUES ('19002','x',-100,-1,2700)")
+sym = True
+for n in list(range(0, 20001)) + [88819, 2047, 79, 98765, 123456789]:
+    for v in (0, 500, 2700):
+        db.execute("UPDATE products SET price_net_f=?, vat_bp=? WHERE id='19001'", (-n, v))
+        g = db.execute("SELECT price_gross FROM products WHERE id='19001'").fetchone()[0]
+        if g != -gross(n, v) or g != gross_s(-n, v): sym = False
+check('bruttó(-x) = -bruttó(x) a products.price_gross-ban (0–200.00 Ft és nagy árak, 0/5/27 %)', sym)
+db.execute("UPDATE products SET price_net_f=-5000, vat_bp=2700 WHERE id='19001'")
+db.execute("INSERT INTO stock (product_id, quantity) VALUES ('19001', 0)")
+db.execute("INSERT INTO packages (id,name) VALUES ('CS-02','Olaj karton engedménnyel')")   # CS000001 1.6
+db.executemany('INSERT INTO package_items VALUES (?,?,?,?,?)',
+    [('CS-02',1,'10001',15,f('707.87')),('CS-02',2,'19001',15,f('-50.00'))])
+check('f() negatív árra: -0.79 -> -79, -888.19 -> -88819', f('-0.79') == -79 and f('-888.19') == -88819)
+pp = db.execute("SELECT price_net_f, price_gross FROM package_prices WHERE package_id='CS-02'").fetchone()
+check('CS-02 nettó 15×707.87 − 15×50.00 = 9868.05, bruttó 15×899 − 15×64 = 12525', pp == (986805, 12525))
+eo = 'e1d2c3b4-0000-4000-8000-000000000091'
+order(eo, '02-20261215-002', '02', 'V-20001', [(1,'package',None,'CS-02','Olaj karton engedménnyel',1,986805,12525,None,None,None,None)])
+db.executemany('INSERT INTO order_package_items (order_id,line_no,item_no,product_id,name,quantity,unit_net_f,vat_bp) VALUES (?,?,?,?,?,?,?,?)',
+    [(eo,1,1,'10001','Napraforgó-étolaj 1 l',15,70787,2700),(eo,1,2,'19001','Engedmény olaj kartonhoz',15,-5000,2700)])
+check('engedményes csomag a rendelésben; pillanatkép bruttó = csomagsor bruttó',
+      db.execute("SELECT sum(gross_unit*quantity), min(gross_unit) FROM order_package_items WHERE order_id=?", (eo,)).fetchone() == (12525, -64))
+rejected('cikksor engedménycikkre (listaár negatív, 0 Ft-ra felülírva)', ins,
+         (eo,9,'product','19001',None,'x',1,0,0,-5000,0,2700,'ingyen'))
+rejected('cikksor negatív egységárral', ins, (eo,9,'product','19001',None,'x',1,-5000,-64,-5000,0,2700,None))
+rejected('csomagsor negatív árral', ins, (eo,9,'package',None,'CS-02','x',1,-1,0,None,None,None,None))
 
 print(f'\n{ok} rendben, {fail} hiba'); sys.exit(fail > 0)

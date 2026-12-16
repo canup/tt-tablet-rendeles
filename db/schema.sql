@@ -1,6 +1,14 @@
 -- =====================================================================
 --  Tabletes rendelésfelvétel – szerveroldali adatbázis (SQLite)
---  Verzió: 2.3  (2026-12-16)
+--  Verzió: 2.4  (2026-12-16)
+--   2.4: +91: engedménycikk. A products.price_net_f, a package_items és az
+--        order_package_items unit_net_f negatív is lehet (CK Product@netPrice,
+--        CS Item@netUnitPrice, XSD 1.6). Negatív listaárú cikk = engedménycikk:
+--        csak csomag tétele lehet, cikksor nem állhat rá (order_lines CHECK a
+--        listaár pillanatképére). A beszerzési ár, a csomag ára és a rendelés
+--        árai nem negatívak. A bruttó kerekítése előjelszimmetrikus (a 0,5
+--        abszolút értékben felfelé, mint a FoxPro ROUND()), így az engedmény
+--        bruttója a pozitív párjának pontos ellentettje.
 --   2.3: +84: rendelés kartonra. products.units_per_carton (CK
 --        Product@unitsPerCarton, a cikk egységében, ≥ 2; NULL = nincs
 --        karton). order_lines.order_unit ('unit' / 'carton') és
@@ -49,7 +57,10 @@
 --     Az XML-ben a program pont tizedesjellel írja/olvassa (707.87).
 --   * Bruttó egységár (egész Ft) = nettó × (1 + áfa), 0,5-től felfelé:
 --       (net_f * (10000 + vat_bp) + 500000) / 1000000   -- egész osztás
---     Csak nem negatív árakra érvényes (CHECK biztosítja).
+--     Negatív nettónál (engedménycikk, 2.4) a képlet az abszolút értékre
+--     fut, és előjelet kap: bruttó(-x) = -bruttó(x):
+--       CASE WHEN net_f >= 0 THEN (net_f * (10000 + vat_bp) + 500000) / 1000000
+--            ELSE -((-net_f * (10000 + vat_bp) + 500000) / 1000000) END
 --     Bruttó bevitelből nettó (tablet és szerver ugyanígy):
 --       net_f = (gross * 2000000 + d) / (2 * d),  d = 10000 + vat_bp
 --     Ebből a bruttó mindig visszaadja a beírt egész értéket.
@@ -77,13 +88,14 @@ CREATE TABLE products (
     name                TEXT    NOT NULL,
     unit                TEXT    NOT NULL DEFAULT 'db',
     category            TEXT,
-    price_net_f         INTEGER NOT NULL CHECK (price_net_f >= 0),
+    price_net_f         INTEGER NOT NULL,                    -- 2.4: negatív = engedménycikk (+91)
     purchase_net_f      INTEGER NOT NULL CHECK (purchase_net_f >= 0),     -- alsó árkorlát
     vat_bp              INTEGER NOT NULL CHECK (vat_bp BETWEEN 0 AND 10000),
     units_per_carton    INTEGER CHECK (units_per_carton IS NULL
                                    OR units_per_carton BETWEEN 2 AND 99999),  -- 2.3: kartonméret, NULL = nincs
     price_gross         INTEGER GENERATED ALWAYS AS
-                          ((price_net_f * (10000 + vat_bp) + 500000) / 1000000) STORED,
+                          (CASE WHEN price_net_f >= 0 THEN (price_net_f * (10000 + vat_bp) + 500000) / 1000000
+                                ELSE -((-price_net_f * (10000 + vat_bp) + 500000) / 1000000) END) STORED,
     active              INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     updated_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 ) STRICT;
@@ -117,16 +129,18 @@ CREATE TABLE package_items (
     item_no       INTEGER NOT NULL,                          -- sorrend a CS fájl szerint
     product_id    TEXT    NOT NULL REFERENCES products(id),
     quantity      INTEGER NOT NULL CHECK (quantity > 0),     -- db / 1 csomag
-    unit_net_f    INTEGER NOT NULL CHECK (unit_net_f >= 0),  -- csomagon belüli rögzített ár
+    unit_net_f    INTEGER NOT NULL,                          -- csomagon belüli rögzített ár; 2.4: negatív = engedmény
     PRIMARY KEY (package_id, item_no)
 ) STRICT;
 
 -- Csomag ára: nettó = Σ egységár × db; bruttó = Σ kerekített bruttó egységár × db.
--- Az áfakulcs a cikktörzsből jön.
+-- Az áfakulcs a cikktörzsből jön. 2.4: egy tétel negatív lehet (engedmény), a csomag
+-- ára nem: a CS-import a negatív összegű csomagot elutasítja (check.py is ellenőrzi).
 CREATE VIEW package_prices AS
 SELECT pi.package_id,
        sum(pi.unit_net_f * pi.quantity)                                         AS price_net_f,
-       sum((pi.unit_net_f * (10000 + p.vat_bp) + 500000) / 1000000 * pi.quantity) AS price_gross,
+       sum(CASE WHEN pi.unit_net_f >= 0 THEN (pi.unit_net_f * (10000 + p.vat_bp) + 500000) / 1000000
+                ELSE -((-pi.unit_net_f * (10000 + p.vat_bp) + 500000) / 1000000) END * pi.quantity) AS price_gross,
        min(p.active)                                                            AS all_products_active
 FROM package_items pi
 JOIN products p ON p.id = pi.product_id
@@ -230,6 +244,8 @@ CREATE TABLE device_rejects (
 --   price_override price_changed over_stock inactive_product
 --   inactive_package inactive_customer past_delivery_date
 --  Egyik sem tartja vissza a rendelést.
+--  over_stock (2.4, +91): a csomag engedménycikk-tételét (negatív egységár)
+--  a szerver nem veti össze a készlettel.
 
 CREATE TABLE orders (
     id                  TEXT    PRIMARY KEY,                 -- UUID, a tablet generálja
@@ -312,6 +328,8 @@ CREATE TABLE order_lines (
              package_id IS NOT NULL AND product_id IS NULL
          AND list_net_unit_f IS NULL AND purchase_net_f IS NULL AND vat_bp IS NULL
          AND price_reason IS NULL)),
+    -- 2.4 (+91): engedménycikkre (negatív listaár) nem állhat cikksor
+    CHECK (kind <> 'product' OR list_net_unit_f >= 0),
     -- felülírt ár: indoklás kötelező
     CHECK (kind <> 'product' OR net_unit_f = list_net_unit_f OR coalesce(trim(price_reason), '') <> ''),
     -- felülírt ár: nem mehet a beszerzési ár alá
@@ -333,10 +351,11 @@ CREATE TABLE order_package_items (
     product_id   TEXT    NOT NULL REFERENCES products(id),
     name         TEXT    NOT NULL,
     quantity     INTEGER NOT NULL CHECK (quantity > 0),      -- db / 1 csomag
-    unit_net_f   INTEGER NOT NULL CHECK (unit_net_f >= 0),
+    unit_net_f   INTEGER NOT NULL,                           -- 2.4: negatív = engedmény
     vat_bp       INTEGER NOT NULL,
     gross_unit   INTEGER GENERATED ALWAYS AS
-                   ((unit_net_f * (10000 + vat_bp) + 500000) / 1000000) STORED,
+                   (CASE WHEN unit_net_f >= 0 THEN (unit_net_f * (10000 + vat_bp) + 500000) / 1000000
+                    ELSE -((-unit_net_f * (10000 + vat_bp) + 500000) / 1000000) END) STORED,
     PRIMARY KEY (order_id, line_no, item_no),
     FOREIGN KEY (order_id, line_no) REFERENCES order_lines (order_id, no) ON DELETE CASCADE
 ) STRICT;

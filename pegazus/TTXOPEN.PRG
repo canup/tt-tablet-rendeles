@@ -114,7 +114,7 @@ m.cMost=dtos(date())
 m.cMost=left(m.cMost,4)+"-"+subs(m.cMost,5,2)+"-"+right(m.cMost,2)+"T"+time()
 =TtxSor('<?xml version="1.0" encoding="IBM852"?>')
 =TtxSor("<"+m.cRoot+;
-		' schemaVersion="1.5"'+;
+		' schemaVersion="1.6"'+;
 		' site="'+m.cSite+'"'+;
 		' generatedAt="'+m.cMost+'"'+;
 		' recordCount="'+allt(str(m.nDb,10,0))+'">')
