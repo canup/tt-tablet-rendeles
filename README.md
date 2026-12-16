@@ -8,9 +8,9 @@ konténerben fut, és XML-fájlokkal cserél adatot a Pegazus ERP-vel (DOS-os Fo
 
 | Mappa | Mi van benne |
 |---|---|
-| `db/schema.sql` | szerveroldali adatbázis, SQLite (2.2) |
-| `tablet/tablet-db.js` | a tablet helyi adatbázisa (IndexedDB, Dexie 4) és az árszámítás (1.4) |
-| `xml/` | Pegazus-adatcsere: XSD (1.4), minták (`xml-mintak.md`, `minta/*.XML` CP852, CRLF), `check.py` |
+| `db/schema.sql` | szerveroldali adatbázis, SQLite (2.3) |
+| `tablet/tablet-db.js` | a tablet helyi adatbázisa (IndexedDB, Dexie 4) és az árszámítás (1.5) |
+| `xml/` | Pegazus-adatcsere: XSD (1.5), minták (`xml-mintak.md`, `minta/*.XML` CP852, CRLF), `check.py` |
 | `teszt/` | a séma és a tablet-db.js tesztjei |
 | `docs/dontesnaplo.md` | döntésnapló, átvezetésre váró pontok, nyitott kérdések |
 | `prototipus/index.html` | kattintható prototípus (v1.2) mintaadatokkal; egyetlen fájl, böngészőben megnyitható |

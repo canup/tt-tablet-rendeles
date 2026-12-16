@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="IBM852"?>
-<Orders schemaVersion="1.4" site="DEB" generatedAt="2026-12-07T14:30:00+01:00" recordCount="2">
+<Orders schemaVersion="1.5" site="DEB" generatedAt="2026-12-07T14:30:00+01:00" recordCount="2">
 <Order id="3f6c2a1e-8b4d-4c9a-9e21-5d7b0c4f1a22" orderNo="01-20261207-001" customerId="V-20001" recordedAt="2026-12-07T10:42:00+01:00" receivedAt="2026-12-07T14:05:00+01:00" requestedDelivery="2026-12-09" totalNet="6687.08" totalGross="8174" note="H ts¢ bej rathoz sz ll¡tani." flags="price_override over_stock">
 <WriterNote no="1" text="A raklapos  rut kl”n kocsival k‚rik."/>
 <WriterNote no="2" text="Sz ll¡t s el‹tt h¡vja a boltvezet‹t."/>

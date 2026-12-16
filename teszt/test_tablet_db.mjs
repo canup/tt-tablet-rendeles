@@ -92,4 +92,50 @@ ok('jelentés: több szám növekvő sorrendben, a legrégebbi lezárás',
 await T.setTabletNo('05');
 ok('tabletszám-csere: a lezárt számok maradnak, az eszközazonosító is',
    JSON.stringify((await T.pendingReport()).orderNos)===JSON.stringify(r2.orderNos) && await T.getDeviceId()===id1 && await T.checkLocalPin('731905'));
+
+// karton (+84)
+{
+  const tej={id:'11002',name:'Tartós tej 2,8% 1 l',unit:'db',priceNetF:36095,purchaseNetF:28876,vatBp:500,unitsPerCarton:12};
+  const tea={id:'14007',name:'Fekete tea',unit:'db',priceNetF:43228,purchaseNetF:34582,vatBp:2700};
+  ok('kartonméret: 12, nincs: null, 1 érvénytelen', T.cartonSize(tej)===12 && T.cartonSize(tea)===null && T.cartonSize({unitsPerCarton:1})===null);
+  let l=T.newProductLine(tej,1,'carton');
+  ok('új kartonos sor: 1 karton = 12 db', l.quantity===12 && l.orderUnit==='carton' && l.unitsPerCarton===12 && T.lineCount(l)===1);
+  let threw=false; try{T.newProductLine(tea,2,'carton')}catch{threw=true}
+  ok('karton nélküli cikk kartonra: hiba', threw);
+  l=T.addToLine(l,'carton',tej); ok('+ karton: 2 karton (24 db)', l.quantity===24 && T.lineCount(l)===2);
+  l=T.addToLine(l,'unit',tej); ok('kartonos sorra „+”: +1 karton, egész marad', l.quantity===36);
+  ok('sorösszeg egységárból: 36 × 379', T.lineTotals(l).gross===36*379 && T.lineTotals(l).netF===36*36095);
+  l=T.stepLine(l,-1); ok('léptetés −1 karton', l.quantity===24);
+  l=T.setLineCount(l,5); ok('beírt 5 karton = 60 db', l.quantity===60);
+  ok('kijelzés „5 # (60 db)”', T.formatLineQty(l,'db')==='5 # (60 db)');
+  let u2=T.setLineUnit(l,'unit',tej).line; ok('karton → db: mennyiség marad', u2.quantity===60 && u2.orderUnit==='unit' && u2.unitsPerCarton===null);
+  u2=T.stepLine(u2,1); const r1=T.setLineUnit(u2,'carton',tej);
+  ok('61 db → karton: elutasítva, a sor nem változik', r1.error && r1.line.orderUnit==='unit' && r1.line.quantity===61);
+  u2=T.stepLine(u2,-1); ok('60 db → karton: 5 karton', T.setLineUnit(u2,'carton',tej).line.orderUnit==='carton' && T.lineCount(T.setLineUnit(u2,'carton',tej).line)===5);
+  ok('karton nélküli cikk: kapcsoló hibát ad', !!T.setLineUnit(T.newProductLine(tea,2),'carton',tea).error);
+  let d=T.newProductLine(tea,2); d=T.addToLine(d,'unit',tea); ok('egységsor „+”: +1', d.quantity===2 && T.formatLineQty(d,'db')==='2 db');
+  d=T.newProductLine(tej,3); d=T.addToLine(d,'carton',tej); ok('egységsorra „+ karton”: +12, egység marad', d.quantity===13 && d.orderUnit==='unit');
+  ok('léptetés 0 alá nem megy', T.stepLine(T.newProductLine(tej,1,'carton'),-3).quantity===0);
+  ok('készlet „5 # + 10 cs”', T.formatStock(70,'cs',12)==='5 # + 10 cs');
+  ok('készlet „5 #” / „10 cs” / karton nélkül (a hu-HU 4 jegyűt nem tagol) / negatív', T.formatStock(60,'cs',12)==='5 #' && T.formatStock(10,'cs',12)==='10 cs'
+     && T.formatStock(1300,'üv',null)==='1300 üv' && T.formatStock(13000,'üv',null)==='13\u00a0000 üv' && T.formatStock(-4,'db',12)==='-4 db');
+  ok('kijelzés ezres tagolással', T.formatLineQty({type:'product',orderUnit:'carton',unitsPerCarton:12,quantity:12000},'db')==='1000 # (12 000 db)');
+  // CK-import után a piszkozat igazodik
+  const draft={id:'k1',lines:[{...T.newProductLine(tej,1,'carton'),quantity:24},{...T.newProductLine(tej,2,'carton'),productId:'10001',quantity:36,unitsPerCarton:12},
+               {...T.newProductLine(tej,3,'carton'),productId:'14001',quantity:12}, T.newProductLine(tea,4)],createdAt:'x',updatedAt:'x'};
+  const rc=T.reconcileCartons(draft,{'11002':tej,'10001':{...tej,id:'10001',unitsPerCarton:18},'14001':{...tej,id:'14001',unitsPerCarton:6},'14007':tea});
+  ok('igazítás: változatlan méret marad, 36 a 18-ashoz karton marad, 12 a 6-oshoz is (új méret)',
+     JSON.stringify(rc.changedLineNos)===JSON.stringify([2,3]) && rc.order.lines[1].unitsPerCarton===18 && rc.order.lines[2].unitsPerCarton===6 && rc.order.lines[0]===draft.lines[0]);
+  const rc2=T.reconcileCartons(draft,{'11002':{...tej,unitsPerCarton:10},'14007':tea});
+  ok('igazítás: nem osztható vagy eltűnt méret → db, mennyiség marad',
+     rc2.order.lines[0].orderUnit==='unit' && rc2.order.lines[0].quantity===24 && rc2.order.lines[1].orderUnit==='unit' && rc2.order.lines[1].quantity===36);
+  await T.db.drafts.put(draft);
+  const res=await T.replaceDataset('products',[{...tej,unitsPerCarton:10},tea],7);
+  const dd=await T.db.drafts.get('k1');
+  ok('replaceDataset (cikk): piszkozat igazítva, változások visszaadva',
+     dd.lines[0].orderUnit==='unit' && dd.lines[0].quantity===24 && res.cartonChanges.length===1 && res.cartonChanges[0].orderId==='k1');
+  const res2=await T.replaceDataset('stock',[{productId:'11002',quantity:5}],8);
+  ok('replaceDataset (készlet): nincs igazítás', res2.cartonChanges.length===0);
+  await T.db.drafts.delete('k1');
+}
 console.log(bad?`${bad} hiba`:'mind rendben'); process.exit(bad);

@@ -32,18 +32,25 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | +81 | **Nincs felhasználónév és név.** FH: `User@tabletNo` (pontosan 2 számjegy, `00` tiltva), `priceRight`, `maxDiscountPct`, `active`; a `username` és a `name` megszűnik. RN: az `Order@salesRep` és `salesRepName` megszűnik – a képviselőt a Pegazus a vevőből tudja, a tabletszám a rendelésszámban van, a nevet a Pegazus társítja a tablethez. A tablet és a riport a tabletszámot mutatja („03-as tablet”). Eszközkötés felülírása (+80): a NAS konfigurációs fájljában (a riport mutatja az elutasított eszköz azonosítóját); újratelepítés vagy böngészőadat-törlés után ez kell. A megrendelő megerősítette (2026-12-16): 4–6 jegyű PIN név nélkül elég; elég a státuszoldal, admin nem kell. | 2026-12-16 |
 | +82 | **Elutasításkor teljes zár.** Ha a szerver elutasítja a tabletet (letiltás, ismeretlen tabletszám vagy másik eszköz), a tablet minden esetben teljesen zárol: belépni sem lehet. A lezárt, el nem küldött rendelések megmaradnak; a zárolt tablet a zárképernyőről tovább próbál szinkronizálni, és ha a szerver újra elfogadja (újraengedélyezés vagy `rebind`), a zár feloldódik. | 2026-12-16 |
 | +83 | **Első indítás egy lépésben:** a rendszergazda egy képernyőn adja meg a tabletszámot és a képviselő PIN-jét (rendszergazda-PIN nélkül); PIN nélkül a tablet nem enged belépni. Később mindkettő csak a Beállításokban módosítható. | 2026-12-16 |
-| +84 | **Rendelés kartonra.** Cikkenként opcionális kartonméret (CK: pl. `Product@unitsPerCarton="24"`, hiánya = nincs karton). A kartonos cikk rendelhető db-ra és kartonra is; soronként egy egység (db vagy karton), vegyes mennyiség nincs; ami nem egész karton, azt db-ra rendelik (db → karton váltás csak osztható mennyiségnél). Az RN fájlba csak db megy (1 karton = 24 db, `quantity="24"`). Kartonár-kedvezmény nincs: az ár db-ra szól, a kartonár csak kijelzés. Felületen „karton” (a „csomag” a CS fájlé). | 2026-12-16 |
+| +84 | **Rendelés kartonra.** Cikkenként opcionális kartonméret (CK: pl. `Product@unitsPerCarton="24"`, hiánya = nincs karton). A kartonos cikk rendelhető db-ra és kartonra is; soronként egy egység (db vagy karton), vegyes mennyiség nincs; ami nem egész karton, azt db-ra rendelik (db → karton váltás csak osztható mennyiségnél). Az RN fájlba csak db megy (1 karton = 24 db, `quantity="24"`). Kartonár-kedvezmény nincs: az ár db-ra szól, a kartonár csak kijelzés. Felületen „karton” (a „csomag” a CS fájlé). Pontosította: +85. | 2026-12-16 |
+| +85 | **Karton – pontosítás.** A kartonméret a cikk saját egységében értendő (db, cs, kg, üv …), bármely egységű cikknek lehet; a `check.py` nem vizsgálja az egységet. A mennyiség mindenhol (tablet, szerver, RN) a cikk egységében tárolódik, a karton csak a rendelés módja és kijelzés. Egy cikk egy sor: a „+ karton” a meglévő sorhoz ad egy kartonnyit, az egység nem vált magától. Ha a CK-ban változik vagy megszűnik a kartonméret, a piszkozat kartonos sora karton marad, ha az új mérettel is egész karton, különben egységre vált (a mennyiség nem változik); a lezárt rendelés pillanatképe marad. Kijelzés: a karton jele a listákban „#” („2 # (24 db)”, készlet „5 # + 10 cs”), a gombokon és a kapcsolón kiírva „karton”. A `qtyWarn` és az `over_stock` a cikk egységében számol. A szerver tárolja a sor egységét (`order_unit`) és a kartonméret pillanatképét. | 2026-12-16 |
 
 ## Átvezetés (+84, karton)
 
 | Hol | Mit | Állapot |
 |---|---|---|
-| XSD 1.5, `minta/CK000001.XML`, `xml-mintak.md`, `check.py` | `Product@unitsPerCarton` (opcionális, ≥ 2) | vár |
-| Pegazus fejlesztője | egyeztetés: kartonméret a CK fájlban | vár |
-| `schema.sql` | `products.units_per_carton`; tételsor: rendelési egység és kartonméret (pillanatkép, csak kijelzéshez) | vár |
-| `tablet-db.js` | tételsor egysége, átváltás, oszthatóság | vár |
-| Prototípus | cikklista „+ karton”, kosársor `db / karton` kapcsoló, „2 karton = 48 db”, készlet két egységben | vár |
+| XSD 1.5, `minta/CK000001.XML`, `xml-mintak.md`, `check.py` | `Product@unitsPerCarton` (opcionális, ≥ 2); a `check.py` nem változott (a ≥ 2-t az XSD ellenőrzi) | kész (2026-12-16) |
+| Pegazus fejlesztője | egyeztetés: kartonméret a CK fájlban (XSD 1.5, az 1.4-gyel együtt; visszafelé kompatibilis, csak egy új opcionális attribútum) | vár |
+| `schema.sql` 2.3 | `products.units_per_carton`; tételsor: `order_unit`, `units_per_carton` (pillanatkép), `cartons` (generált) | kész (2026-12-16) |
+| `tablet-db.js` 1.5 | tételsor egysége, átváltás, oszthatóság, kijelzés, CK-import utáni igazítás | kész (2026-12-16) |
+| Prototípus | cikklista „+ karton” és „24 db/#”, kosársor `db \| karton` kapcsoló, „2 # (48 db)”, készlet „5 # + 10 cs” | vár |
 | Specifikáció, felhasználói áttekintő | 4., 5., 7. fejezet; rendelés lépései | vár |
+
+## Megvalósítás (2026-12-16, +84, +85)
+
+- XSD 1.5 – `Product@unitsPerCarton` (`CartonSize`: 2–99999, opcionális, a `vatRate` után); `schemaVersion="1.5"` minden mintában; a CK-mintában az étolaj 15-ös, a tej 12-es kartonnal. Minden minta érvényes (xmllint + check.py), az 1-es kartonméretet az XSD elutasítja.
+- `schema.sql` 2.3 – `products.units_per_carton`; `order_lines.order_unit` (`unit` / `carton`), `units_per_carton` (csak kartonos sornál), `cartons` (generált); CHECK: karton csak cikksornál, egész kartonnal; a sorösszeg és az `order_totals` nem változik; tesztelve: 97 próba.
+- `tablet-db.js` 1.5 – `cartonSize`, `isCartonLine`, `canBeCartons`, `newProductLine`, `addToLine`, `lineCount`, `stepLine`, `setLineCount`, `setLineUnit`, `formatLineQty`, `formatStock`, `reconcileCartons`; a `replaceDataset` a cikktörzs cseréje után igazítja a piszkozatokat és visszaadja a változásokat; Dexie-verzióváltás nem kellett; tesztelve: 60 próba.
 
 ## Megvalósítás (2026-12-16, +80, +81)
 
@@ -75,6 +82,7 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | `tablet-db.js` / `schema.sql` | +77, +79: `pendingReport` a számokat és a tabletszámot is adja; `reported_order_nos` tábla, `tablet_day_max_seq` nézet, `report_order_no_gaps` két csoporttal; a feldolgozás lépései a séma megjegyzésében | kész (1.3 / 2.1, 2026-12-16) |
 | Prototípus | riport: a hiányzó számok tartománya a legnagyobb jelentett számig (+79) | kész (v1.2, 2026-12-16) |
 | Szerver (szinkron végpont) | a jelentés feldolgozása a `schema.sql` megjegyzése szerint | a szerverkód írásakor |
+| Szerver (rendelés fogadása, +84) | a sor `orderUnit` / `unitsPerCarton` mezője → `order_unit` / `units_per_carton`; az RN-be csak a `quantity` | a szerverkód írásakor |
 
 ## Átvezetés (+80, +81)
 
