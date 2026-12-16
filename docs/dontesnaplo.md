@@ -34,17 +34,19 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | +83 | **Első indítás egy lépésben:** a rendszergazda egy képernyőn adja meg a tabletszámot és a képviselő PIN-jét (rendszergazda-PIN nélkül); PIN nélkül a tablet nem enged belépni. Később mindkettő csak a Beállításokban módosítható. | 2026-12-16 |
 | +84 | **Rendelés kartonra.** Cikkenként opcionális kartonméret (CK: pl. `Product@unitsPerCarton="24"`, hiánya = nincs karton). A kartonos cikk rendelhető db-ra és kartonra is; soronként egy egység (db vagy karton), vegyes mennyiség nincs; ami nem egész karton, azt db-ra rendelik (db → karton váltás csak osztható mennyiségnél). Az RN fájlba csak db megy (1 karton = 24 db, `quantity="24"`). Kartonár-kedvezmény nincs: az ár db-ra szól, a kartonár csak kijelzés. Felületen „karton” (a „csomag” a CS fájlé). Pontosította: +85. | 2026-12-16 |
 | +85 | **Karton – pontosítás.** A kartonméret a cikk saját egységében értendő (db, cs, kg, üv …), bármely egységű cikknek lehet; a `check.py` nem vizsgálja az egységet. A mennyiség mindenhol (tablet, szerver, RN) a cikk egységében tárolódik, a karton csak a rendelés módja és kijelzés. Egy cikk egy sor: a „+ karton” a meglévő sorhoz ad egy kartonnyit, az egység nem vált magától. Ha a CK-ban változik vagy megszűnik a kartonméret, a piszkozat kartonos sora karton marad, ha az új mérettel is egész karton, különben egységre vált (a mennyiség nem változik); a lezárt rendelés pillanatképe marad. Kijelzés: a karton jele a listákban „#” („2 # (24 db)”, készlet „5 # + 10 cs”), a gombokon és a kapcsolón kiírva „karton”. A `qtyWarn` és az `over_stock` a cikk egységében számol. A szerver tárolja a sor egységét (`order_unit`) és a kartonméret pillanatképét. | 2026-12-16 |
+| +86 | **Az XML-formátum elfogadva.** A Pegazus fejlesztője (a projektben dolgozik) elfogadta az XSD 1.4-et (FH tabletszámmal, RN képviselő nélkül) és az 1.5-öt (CK kartonméret). A specifikáció 4. fejezetéből a „(javaslat)” jelölés, a 12. fejezetből a jóváhagyás nyitott kérdése kikerül. A Pegazus oldali (FoxPro) megvalósítás ebben a projektben, külön körben készül. | 2026-12-16 |
 
 ## Átvezetés (+84, karton)
 
 | Hol | Mit | Állapot |
 |---|---|---|
 | XSD 1.5, `minta/CK000001.XML`, `xml-mintak.md`, `check.py` | `Product@unitsPerCarton` (opcionális, ≥ 2); a `check.py` nem változott (a ≥ 2-t az XSD ellenőrzi) | kész (2026-12-16) |
-| Pegazus fejlesztője | egyeztetés: kartonméret a CK fájlban (XSD 1.5, az 1.4-gyel együtt; visszafelé kompatibilis, csak egy új opcionális attribútum) | vár |
+| Pegazus fejlesztője | egyeztetés: kartonméret a CK fájlban (XSD 1.5, az 1.4-gyel együtt; visszafelé kompatibilis, csak egy új opcionális attribútum) | kész: elfogadva (2026-12-16, +86) |
+| Pegazus oldal (FoxPro) | CK kiírása kartonmérettel, FH tabletszámmal (+80/+81), RN beolvasása | vár (külön kör) |
 | `schema.sql` 2.3 | `products.units_per_carton`; tételsor: `order_unit`, `units_per_carton` (pillanatkép), `cartons` (generált) | kész (2026-12-16) |
 | `tablet-db.js` 1.5 | tételsor egysége, átváltás, oszthatóság, kijelzés, CK-import utáni igazítás | kész (2026-12-16) |
 | Prototípus | cikklista „+ karton” és „24 db/#”, kosársor `db \| karton` kapcsoló, „2 # (48 db)”, készlet „5 # + 10 cs” | kész (v1.3, 2026-12-16) |
-| Specifikáció, felhasználói áttekintő | 4., 5., 7. fejezet; rendelés lépései | vár |
+| Specifikáció, felhasználói áttekintő | specifikáció 4., 5., 7., 9., 10., 12. fejezet: CK kartonméret, XSD 1.5 minta, rendelés kartonra és kijelzése, kartonméret változása, árazás, `over_stock` és nagy mennyiség a cikk egységében, XSD elfogadva (+86), kartonár nyitott kérdésként; áttekintő: rendelés lépései, készlet, árak, iroda (kartonméret) | kész javaslatként, elfogadásra vár (specifikáció rev 123, áttekintő rev 30, 2026-12-16) |
 
 ## Megvalósítás (2026-12-16, +84, +85)
 
@@ -92,7 +94,7 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 |---|---|---|
 | Repó | `docs/dontesnaplo.md` frissítése ebből a fájlból (+60, +71, +76, +80, +81) | kész (2026-12-16) |
 | XSD 1.4, `minta/FH000001.XML`, `minta/RN000001.XML`, `xml-mintak.md`, `check.py` | FH: `username`, `name`, `pin` ki, `tabletNo` be (`[0-9]{2}`, `00` tiltva); RN: `salesRep`, `salesRepName` ki | kész (2026-12-16) |
-| Pegazus fejlesztője | egyeztetés: XSD 1.4 (FH kulcsa a `tabletNo`, név és PIN nélkül; RN-ben nincs képviselő) | vár |
+| Pegazus fejlesztője | egyeztetés: XSD 1.4 (FH kulcsa a `tabletNo`, név és PIN nélkül; RN-ben nincs képviselő) | kész: elfogadva (2026-12-16, +86) |
 | `schema.sql` 2.2 | `tablets` (kulcs a tabletszám); `username`, `display_name`, `pin`, `token_version`, `last_tablet_no` ki; eszközkötés és elutasított eszközök; „PIN-re vár” ki; ütköző eszköz a riportban; tesztek | kész (2026-12-16) |
 | `tablet-db.js` 1.4 | helyi PIN beállítása (rendszergazda) és ellenőrzése, `offlineUntil` ki, eszközazonosító (meta), belépés csak PIN-nel, `userId` ki, árjog és elutasítás a meta-ban; tesztek | kész (2026-12-16) |
 | Szerver konfigurációs fájl | eszközkötés felülírása (`rebind`: `tabletNo` → eszközazonosító) | a szerverkód írásakor |
@@ -107,4 +109,5 @@ A D-0XX+1…+58 döntések a „01 ERP rendszer offline mód megvalósítása”
 | Szinkron helye | Csak a telephelyi WiFi-n (megszokás, ellenőrzés), vagy távolról is (Tailscale)? Csak telephelyen: HTTPS saját domainnel + Let's Encrypt (DNS-alapú igénylés, nyitott port nélkül), napi alapú lámpák (zöld: ma, sárga: tegnap, piros: régebben); a távoli elérés később bekapcsolható. Feltétel: a webcím később nem változhat, mert a tablet a helyi adatokat (el nem küldött rendelések) a címhez kötve tárolja; a távoli elérés ezért a saját domainen, Tailscale-útvonallal jöjjön. Kérdések a megrendelőnek: naponta visszajárnak-e a képviselők, mennyi késés fér bele; szabály vagy megszokás az ellenőrzés; elfogadható-e, hogy elveszett tablettel a napi rendelések elvesznek. Érinti: D-0XX+47, specifikáció 6. és 11. fejezet, státuszriport színei, prototípus küszöbei, tablet-db.js `syncLevel`; a +80 óta a szerver felé történő hitelesítést is (PIN nélkül a hálózati hozzáférés véd). | 2026-12-16: a megrendelő szerint **kell VPN-es távoli elérés** (a `syncLevel` idő alapú marad) – nyitott még: a végleges webcím (saját domain vagy Tailscale-név) |
 | STATUSZ.TXT | Kódolása: CP852 (FoxPro) vagy UTF-8 (Jegyzettömb)? | nyitott |
 | Jelentett számok takarítása | Maradjanak örökre, vagy N nap után törlődjenek (N a konfigurációs fájlban)? Évente legfeljebb néhány ezer sor. | nyitott, egyelőre nincs takarítás |
+| Kartonár kijelzése | Mutasson-e a tablet kartonárat (pl. „1 # = 12 816 Ft”)? A rendelés és az RN nem függ tőle. | nyitott; a fejlesztő szerint nem kell (specifikáció 12. fejezet) |
 | Státuszriport címe | A NAS neve és portja a belső hálózaton. | nyitott |
