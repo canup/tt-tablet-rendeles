@@ -1,4 +1,4 @@
-# schema.sql 2.0 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
+# schema.sql 2.1 próba valódi SQLite-on: betöltés, mintaadatok (xml-mintak.md), kerekítés,
 # korlátok (CHECK), riportnézetek. Futtatás: python3 test_schema.py schema.sql
 import sqlite3, sys
 
@@ -155,5 +155,62 @@ check('fiókállapotok', st == {'kovacs.peter':'aktív','nagy.anna':'aktív','to
 db.execute("UPDATE orders SET received_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')")
 check('mai rendelések (összes, jelzéses, exportra vár, hibás)',
       db.execute('SELECT * FROM report_orders_today').fetchone() == (5, 1, 1, 1))
+
+# --- jelentett számok (+77, +79) ---------------------------------------------------------
+# A feldolgozás pontosan a schema.sql megjegyzésében leírt lépésekkel.
+import json
+def report(user, at, nos, tablet, day):
+    with db:
+        mx = db.execute('SELECT coalesce(max(max_seq), 0) FROM tablet_day_max_seq WHERE tablet_no=? AND order_day=?',
+                        (tablet, day)).fetchone()[0]
+        js = json.dumps(nos)
+        db.execute('''UPDATE reported_order_nos SET pending = 0
+                      WHERE user_id = ?1 AND pending = 1 AND order_no NOT IN (SELECT value FROM json_each(?3))''',
+                   (uid[user], at, js))
+        db.execute('''INSERT INTO reported_order_nos (order_no, user_id, first_reported_at, last_reported_at)
+                      SELECT value, ?1, ?2, ?2 FROM json_each(?3) WHERE true
+                      ON CONFLICT (order_no) DO UPDATE SET pending = 1, user_id = excluded.user_id,
+                                                           last_reported_at = excluded.last_reported_at''',
+                   (uid[user], at, js))
+        db.execute('UPDATE users SET pending_count=?, pending_reported_at=? WHERE id=?', (len(nos), at, uid[user]))
+    return mx
+gaps3 = lambda: db.execute("""SELECT missing_order_no, gap_group, reported_by, last_reported_at
+                              FROM report_order_no_gaps WHERE tablet_no='03'""").fetchall()
+D = '20261216'
+db.execute(oins, ('u-03-001', '03-20261216-001', uid['nagy.anna'], *base))
+check('jelentés előtt: legnagyobb = 1', report('nagy.anna', '2026-12-16T08:00:00Z', [], '03', D) == 1)
+check('legnagyobb a jelentés előtt számolva (az első jelentés még nem számít bele)',
+      report('nagy.anna', '2026-12-16T09:00:00Z', ['03-20261216-002', '03-20261216-003'], '03', D) == 1)
+check('legnagyobb a jelentett számokkal: 3',
+      db.execute("SELECT max_seq FROM tablet_day_max_seq WHERE tablet_no='03' AND order_day=?", (D,)).fetchone()[0] == 3)
+check('hiányzó: 002, 003 „A tableten vár”, Nagy Annától',
+      gaps3() == [('03-20261216-002','A tableten vár','Nagy Anna','2026-12-16T09:00:00Z'),
+                  ('03-20261216-003','A tableten vár','Nagy Anna','2026-12-16T09:00:00Z')])
+# a 002 beérkezik; a következő jelentés már csak a 003-at tartalmazza
+db.execute(oins, ('u-03-002', '03-20261216-002', uid['nagy.anna'], *base))
+report('nagy.anna', '2026-12-16T10:00:00Z', ['03-20261216-003'], '03', D)
+check('beérkezett szám nem hiányzó', gaps3() == [('03-20261216-003','A tableten vár','Nagy Anna','2026-12-16T10:00:00Z')])
+# törölt tárhely, újratelepítés: üres jelentés – a 003 nem ismétlődhet
+mx = report('nagy.anna', '2026-12-16T11:00:00Z', [], '03', D)
+check('újratelepítés után is 3 (nem ad ki újra 003-at)', mx == 3)
+check('újratelepítés után is 3 (a következő szinkronnál is)', report('nagy.anna', '2026-12-16T11:05:00Z', [], '03', D) == 3)
+check('a 003 „Ismeretlen”, látszik, mikor jelentették utoljára',
+      gaps3() == [('03-20261216-003','Ismeretlen','Nagy Anna','2026-12-16T10:00:00Z')])
+# ugyanaz a szám újra jelentve: visszakerül „A tableten vár”-ba, az első jelentés ideje marad
+report('nagy.anna', '2026-12-16T12:00:00Z', ['03-20261216-003'], '03', D)
+check('újra jelentve: „A tableten vár”, first_reported_at marad',
+      db.execute("SELECT pending, first_reported_at, last_reported_at FROM reported_order_nos WHERE order_no='03-20261216-003'").fetchone()
+      == (1, '2026-12-16T09:00:00Z', '2026-12-16T12:00:00Z'))
+# más képviselő jelentése nem érinti Nagy Anna számait
+report('kovacs.peter', '2026-12-16T12:10:00Z', ['01-20261216-001'], '01', D)
+check('más képviselő jelentése nem állítja át', gaps3()[0][1] == 'A tableten vár')
+check('soha be nem érkezett nap: 01-…16-001 „A tableten vár”',
+      db.execute("SELECT gap_group FROM report_order_no_gaps WHERE missing_order_no='01-20261216-001'").fetchone() == ('A tableten vár',))
+check('a régi hiányzók „Ismeretlen”, jelentés nélkül',
+      db.execute("SELECT gap_group, reported_by, last_reported_at FROM report_order_no_gaps WHERE missing_order_no='01-20261215-002'").fetchone()
+      == ('Ismeretlen', None, None))
+rejected('jelentett szám rossz formátumban', "INSERT INTO reported_order_nos (order_no,user_id,first_reported_at,last_reported_at) VALUES ('1-20261216-004',1,'x','x')")
+rejected('jelentett szám 000', "INSERT INTO reported_order_nos (order_no,user_id,first_reported_at,last_reported_at) VALUES ('03-20261216-000',1,'x','x')")
+rejected('jelentett szám ismeretlen képviselőtől (FK)', "INSERT INTO reported_order_nos (order_no,user_id,first_reported_at,last_reported_at) VALUES ('03-20261216-009',999,'x','x')")
 
 print(f'\n{ok} rendben, {fail} hiba'); sys.exit(fail > 0)

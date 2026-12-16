@@ -1,6 +1,12 @@
 -- =====================================================================
 --  Tabletes rendelésfelvétel – szerveroldali adatbázis (SQLite)
---  Verzió: 2.0  (2026-12-15)
+--  Verzió: 2.1  (2026-12-16)
+--   2.1: +77/+79: a tablet a lezárt, el nem küldött rendelések SZÁMAIT is
+--        jelenti; a szerver minden jelentett számot megőriz
+--        (reported_order_nos); a tablet aznapi legnagyobb sorszáma a
+--        beérkezett és a valaha jelentett számokból (tablet_day_max_seq);
+--        a hiányzó számok riportja két csoportban: „A tableten vár” /
+--        „Ismeretlen”.
 --   2.0: PostgreSQL helyett SQLite (Node.js + better-sqlite3); pénz egész
 --        fillérben; nincs admin és nincs webes jóváhagyás (csak received /
 --        exported / error); felhasználók és PIN a Pegazusból (FH); a
@@ -258,6 +264,61 @@ CREATE TABLE order_package_items (
     FOREIGN KEY (order_id, line_no) REFERENCES order_lines (order_id, no) ON DELETE CASCADE
 ) STRICT;
 
+-- ---------------------------------------------------------------------
+--  Jelentett rendelésszámok (+65, +77, +79)
+-- ---------------------------------------------------------------------
+--  A tablet szinkronkor jelenti a lezárt, el nem küldött rendelései
+--  számát (users.pending_*) és a SZÁMAIT is. Egy tablet = egy képviselő;
+--  elveszett tablet helyett új tablet jön, új tabletszámmal.
+--  A szerver minden valaha jelentett számot megőriz (nem töröl):
+--    pending = 1  a képviselő legutóbbi jelentésében szerepelt („A tableten vár”)
+--    pending = 0  korábban jelentette, a legutóbbiban már nem; ha be sem
+--                 érkezett: törölték, vagy elveszett a tablettel („Ismeretlen”)
+--  Mivel semmi nem törlődik, a tablet aznapi legnagyobb sorszáma
+--  (tablet_day_max_seq) a jelentés feldolgozásának sorrendjétől független:
+--  törölt tárhelyű, újratelepített tablet sem ad ki újra jelentett számot.
+--
+--  A jelentés feldolgozása, EGY tranzakcióban (?1 = user_id,
+--  ?2 = a jelentés ideje, ?3 = a számok JSON-tömbként, pl. '["01-20261216-002"]'):
+--    1. SELECT coalesce(max(max_seq), 0) FROM tablet_day_max_seq
+--        WHERE tablet_no = :tablet AND order_day = :nap;   -- ezt kapja vissza a tablet
+--    2. UPDATE reported_order_nos SET pending = 0
+--        WHERE user_id = ?1 AND pending = 1
+--          AND order_no NOT IN (SELECT value FROM json_each(?3));
+--    3. INSERT INTO reported_order_nos (order_no, user_id, first_reported_at, last_reported_at)
+--        SELECT value, ?1, ?2, ?2 FROM json_each(?3) WHERE true
+--        ON CONFLICT (order_no) DO UPDATE SET pending = 1, user_id = excluded.user_id,
+--                                             last_reported_at = excluded.last_reported_at;
+--    4. UPDATE users SET pending_count = …, pending_oldest_at = …, pending_reported_at = ?2
+--        WHERE id = ?1;
+--  A beérkezett rendelés száma itt maradhat (akár pending = 1-gyel a
+--  következő jelentésig): a riport a beérkezetteket nem mutatja hiányzónak.
+--  Takarítás egyelőre nincs (évente legfeljebb néhány ezer sor).
+
+CREATE TABLE reported_order_nos (
+    order_no            TEXT    PRIMARY KEY
+                          CHECK (order_no GLOB '[0-9][0-9]-[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9]-[0-9][0-9][0-9]'
+                                 AND substr(order_no, 13) <> '000'),
+    tablet_no           TEXT    GENERATED ALWAYS AS (substr(order_no, 1, 2)) VIRTUAL,
+    order_day           TEXT    GENERATED ALWAYS AS (substr(order_no, 4, 8)) VIRTUAL,
+    order_seq           INTEGER GENERATED ALWAYS AS (CAST(substr(order_no, 13, 3) AS INTEGER)) VIRTUAL,
+    user_id             INTEGER NOT NULL REFERENCES users(id),
+    first_reported_at   TEXT    NOT NULL,
+    last_reported_at    TEXT    NOT NULL,
+    pending             INTEGER NOT NULL DEFAULT 1 CHECK (pending IN (0, 1))
+) STRICT;
+CREATE INDEX reported_order_nos_number_idx ON reported_order_nos (tablet_no, order_day, order_seq);
+CREATE INDEX reported_order_nos_user_idx   ON reported_order_nos (user_id, pending);
+
+-- A tablet napi legnagyobb sorszáma: beérkezett és valaha jelentett számokból.
+-- Ezt adja a szerver szinkronkor (+68, +77); a tablet csak növelhet rajta.
+CREATE VIEW tablet_day_max_seq AS
+SELECT tablet_no, order_day, max(order_seq) AS max_seq
+FROM (SELECT tablet_no, order_day, order_seq FROM orders
+      UNION ALL
+      SELECT tablet_no, order_day, order_seq FROM reported_order_nos)
+GROUP BY tablet_no, order_day;
+
 CREATE TABLE order_status_history (
     id         INTEGER PRIMARY KEY,
     order_id   TEXT    NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -388,25 +449,33 @@ SELECT u.username,
 FROM users u
 ORDER BY u.active DESC, u.display_name;
 
--- Hiányzó rendelésszámok: tabletenként és naponként a legnagyobb beérkezett
--- sorszámig. (A legnagyobb utáni, még el nem küldött rendeléseket a tablet
--- jelentése mutatja: users.pending_count.) A hiány oka lehet még el nem küldött
--- vagy a tableten törölt rendelés is.
+-- Hiányzó (be nem érkezett) rendelésszámok tabletenként és naponként, a
+-- legnagyobb beérkezett VAGY jelentett sorszámig (+77), két csoportban:
+--   'A tableten vár' – a képviselő legutóbbi jelentésében szerepel
+--   'Ismeretlen'     – most senki nem jelenti: törölt rendelés vagy elveszett
+--                      tablet; ha korábban jelentették, last_reported_at mutatja, mikor
 CREATE VIEW report_order_no_gaps AS
 WITH RECURSIVE
-  days AS (SELECT tablet_no, order_day, max(order_seq) AS mx
-           FROM orders GROUP BY tablet_no, order_day),
   seqs (tablet_no, order_day, n, mx) AS (
-           SELECT tablet_no, order_day, 1, mx FROM days
+           SELECT tablet_no, order_day, 1, max_seq FROM tablet_day_max_seq
            UNION ALL
-           SELECT tablet_no, order_day, n + 1, mx FROM seqs WHERE n < mx)
-SELECT s.tablet_no, s.order_day,
-       s.tablet_no || '-' || s.order_day || '-' || substr('00' || s.n, -3) AS missing_order_no
-FROM seqs s
-WHERE NOT EXISTS (SELECT 1 FROM orders o
-                  WHERE o.tablet_no = s.tablet_no AND o.order_day = s.order_day
-                    AND o.order_seq = s.n)
-ORDER BY s.order_day DESC, s.tablet_no, s.n;
+           SELECT tablet_no, order_day, n + 1, mx FROM seqs WHERE n < mx),
+  missing AS (
+           SELECT s.tablet_no, s.order_day, s.n,
+                  s.tablet_no || '-' || s.order_day || '-' || substr('00' || s.n, -3) AS order_no
+           FROM seqs s
+           WHERE NOT EXISTS (SELECT 1 FROM orders o
+                             WHERE o.tablet_no = s.tablet_no AND o.order_day = s.order_day
+                               AND o.order_seq = s.n))
+SELECT m.tablet_no, m.order_day,
+       m.order_no                                                    AS missing_order_no,
+       CASE WHEN r.pending = 1 THEN 'A tableten vár' ELSE 'Ismeretlen' END AS gap_group,
+       u.display_name                                                AS reported_by,
+       r.last_reported_at
+FROM missing m
+LEFT JOIN reported_order_nos r ON r.order_no = m.order_no
+LEFT JOIN users u              ON u.id = r.user_id
+ORDER BY m.order_day DESC, m.tablet_no, m.n;
 
 -- Rendelésösszegek a tételsorokból (ellenőrzéshez: egyezik-e az orders-ben tárolttal)
 CREATE VIEW order_totals AS
